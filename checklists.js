@@ -1,10 +1,17 @@
-// Kontrol listesi şablonları.
+// Kontrol listesi şablonları. Her liste denetim ekranında ayrı bir sekme (ana başlık) olur.
 // Yeni bir mevzuat listesi (ör. gastronomi tesisleri, marinalar) eklemek için
 // bu diziye aynı yapıda yeni bir nesne eklemeniz yeterli.
+//   id      : değişmemeli (kayıtlı denetimler buna bağlı)
+//   idOnek  : madde kimliklerinin başına eklenir; listeler arası çakışmayı önler
+//   bolumler: madde = numara öneki (ör. 18, 'T21'), kod = bölüm kimliği (aynı maddeyi
+//             birden çok bölüme ayırırken), etiket = başlıkta görünen madde adı.
+//             Aynı madde önekli bölümlerde numaralar kaldığı yerden devam eder.
 window.CHECKLISTS = [
   {
     id: 'genel-asgari',
     ad: 'Turizm Tesislerinin Genel Asgari Nitelikleri',
+    kisaAd: 'Genel asgari nitelikler',
+    idOnek: '',
     bolumler: [
       {
         madde: 13,
@@ -85,6 +92,140 @@ window.CHECKLISTS = [
           'Her türlü tesisat, elektrik ve mekanik donanımlarının standartlara uygun ve nitelikli olması ve ayrıca bakımının düzenli yapılması zorunludur.',
           'Teras, balkon, merdiven, açık koridorlar gibi dolaşım alanlarında; uygun malzeme ve ölçülerde korkuluk düzenlenir, pencerelerde düşmeyi önleyecek önlemler alınır.',
           'Cam ve kaygan yüzeyler ile kot farkı olan yerlerde uyarı işaretleri bulundurulur.'
+        ]
+      }
+    ]
+  },
+  {
+    id: 'konaklama-asgari',
+    ad: 'Konaklama Tesislerinin Genel Asgari Nitelikleri',
+    kisaAd: 'Konaklama tesisleri',
+    idOnek: 'k',
+    bolumler: [
+      {
+        madde: 18, kod: 'k18a',
+        baslik: 'Yatak odaları',
+        sartlar: [
+          'Yatak odaları; doğal ışık alacak şekilde ve banyolu olarak düzenlenir.',
+          'Yatak odaları, uygun tefriş elemanlarıyla rahat kullanım imkânı verebilecek şekilde dekore edilir.',
+          'Odalarda teknik normlara uygun yatak bulunur.',
+          'Odalarda kişi başı bir yastık bulunur.',
+          'Odalarda yastık kılıfı bulunur.',
+          'Odalarda çarşaf bulunur.',
+          'Odalarda iklim koşullarına göre pike veya yorgan bulunur.',
+          'Odalarda yatak başucu sehpası veya benzeri düzenleme bulunur.',
+          'Odalarda genel aydınlatma bulunur.',
+          'Odalarda priz bulunur.',
+          'Odalarda gece lambası bulunur.',
+          'Odalarda çöp kutusu bulunur.',
+          'Odalarda elbise dolabı veya benzeri düzenleme bulunur.',
+          'Odalarda tül perde bulunur.',
+          'Odalarda kalın perde veya benzeri düzenleme bulunur.',
+          'Odalarda nitelikli zemin kaplaması bulunur.',
+          'Odalarda iklim koşullarına göre klima bulunur. (Bir ve iki yıldızlı oteller ile pansiyonlar hariç. Ayrıca, sınırları içinde yer aldığı ilden farklı iklim koşullarına sahip olan dağ ve yayla gibi alanlarda yer alan tesislerde, türü veya sınıfının asgari nitelikleri arasında sayılmış olsa dahi klima aranmaz.)',
+          'Odalarda telefon bulunur. (Bir ve iki yıldızlı oteller, pansiyonlar ve oda sayısı otuzun altındaki apart oteller hariç)',
+          'Yatak odalarında mutfak ve mutfak nişi düzenlenemez.',
+          'Oda kapılarında elektronik kilidin bulunmaması hâlinde ilave kilit sistemi yapılır.',
+          'Odalarda duman dedektörü bulunur.'
+        ]
+      },
+      {
+        madde: 18, kod: 'k18b',
+        baslik: 'Banyolar',
+        sartlar: [
+          'Banyolarda, suyun yayılımını engelleyici önlemler alınır.',
+          'Banyolarda vitrifiye, armatür, batarya, duş donanımı, ayna, priz, çöp kutusu, sabun, şampuan ile el, banyo ve ayak havlusu bulundurulur.'
+        ]
+      },
+      {
+        madde: 18, kod: 'k18c',
+        baslik: 'Oda büyüklükleri, suit ve aile odaları',
+        sartlar: [
+          'Banyo hariç; on metrekareye kadar olan odalar tek, daha büyük olanlar ise iki kişilik olarak düzenlenebilir ve sadece müşterilerin talebi halinde ilave yatak konulabilir.',
+          'Korunması gerekli taşınmaz kültür varlığında yer alan tesisler hariç, odalar, beş yıldızlı oteller ve beş yıldızlı tatil köylerinde banyo dahil en az 25 metrekare, dört yıldızlı oteller ve dört yıldızlı tatil köylerinde ise banyo dahil en az 20 metrekare olarak düzenlenir.',
+          'Suit odalar, bir adedi oturma bölümü olmak üzere, sabit malzeme ile fonksiyonel ayrımı yapılmış şekilde, en az iki bölümden oluşur. Suit odaların yatak kapasitelerinin hesabında, banyo alanı dâhil altmış metrekareye kadar olanlar iki yataklı, banyo alanı dâhil altmış metrekare üzerinde ve birden fazla yatak odası bulunanlar dört yataklı olarak değerlendirilir, ancak suit odalarda oturma bölümü dahil banyolu olarak düzenlenen her oda yatak sayısı hesabında yatak odası olarak dikkate alınır.',
+          'Suit odaların oturma bölümlerinde içecek ve basit yiyecek ihtiyacını karşılayabilecek kapsamlı olmayan mutfak nişi düzenlenebilir.',
+          'Suit ve apart odalarda oturma bölümü ile suit, apart ve aile odalarının en fazla bir yatak odası doğal aydınlatma olmaksızın düzenlenebilir.',
+          'Apart oteller hariç, konaklama tesislerinde yatak odalarının tümü suit oda ya da aile odası şeklinde düzenlenebilir.',
+          'Taban döşemesi mevcut arazi seviyesinin aşağısında kalan ve doğal ışık almayan katlarda müşteri yatak odası yapılamaz.',
+          'Tesislerde aydınlığa bakan oda yapılabilir, ancak yatak odalarının pencereleri mutfak, tuvalet gibi mahallerle aynı aydınlığa açılamaz. Banyo ve tuvaletlerin havalandırmaları kapalı genel mahallere açılamaz.'
+        ]
+      },
+      {
+        madde: 18, kod: 'k18d',
+        baslik: 'Asansör, mobil ev ve erişilebilirlik',
+        sartlar: [
+          'Müşterinin ineceği veya çıkacağı kat sayısının; pansiyonlar, moteller, apart oteller, bir, iki ve üç yıldızlı oteller ve özel konaklama tesisleri için üç kattan, dört yıldızlı oteller için iki kattan, beş yıldızlı oteller ile butik oteller için ise bir kattan fazla olması durumunda müşteri asansörü düzenlenir. Korunması gerekli taşınmaz kültür varlığı niteliğindeki yapılarda yer alan tesisler ile yatak odası içerisinde birden fazla kat düzenlemesi bulunması durumu bu hükmün dışındadır.',
+          'Asansörlerde alarm tertibatı ile havalandırma düzeneği bulunur.',
+          'Türün niteliklerinin belirtildiği maddede açık olarak izin verilenler hariç olmak üzere, konaklama tesislerinin konaklama birimleri, hareket kabiliyetinin ortadan kaldırılmış olup olmamasına bakılmaksızın, kısmen ya da tamamen mobil evlerden oluşturulamaz. Bu tesislere ilişkin belge talepleri reddedilir.',
+          'Toplam kapasitesi seksen oda ve üzerinde olan tesisler ile dört ve beş yıldızlı oteller ve tatil köylerinde en az bir oda olmak üzere toplam oda kapasitesinin yüzde biri oranında odada, ayrıca tesis girişi, asansörler, genel tuvaletler ile en az bir adet yeme içme ünitesinde, günübirlik tesisler, mola noktaları ile eğlence merkezlerinde ise kendi türlerinin asgari niteliklerinde belirtilen şekilde erişilebilirlik düzenlemeleri yapılır. Bu düzenlemeler özel işaretlerle belirtilir.'
+        ]
+      },
+      {
+        madde: 'T21', kod: 'kT21a', etiket: 'Tebliğ Md. 21/a',
+        baslik: 'Erişilebilirlik – Tesis girişi',
+        sartlar: [
+          'Farklı seviyedeki yerler bedensel engelli dolaşımına uygun olarak düzenlenir.',
+          'Eşik bulunması halinde geçişi sağlamaya uygun yükseklikte ve pahlı olarak düzenleme yapılır.',
+          'Tesis giriş kapısı temiz genişliği en az 100 cm olacak şekilde düzenlenir.'
+        ]
+      },
+      {
+        madde: 'T21', kod: 'kT21b', etiket: 'Tebliğ Md. 21/b',
+        baslik: 'Erişilebilirlik – Genel tuvaletler',
+        sartlar: [
+          'Kapı genişliği en az 90 cm olacak şekilde düzenlenir.',
+          'Eşik bulunması halinde geçişi sağlamaya uygun yükseklikte ve pahlı olarak düzenleme yapılır.',
+          'Klozet, lavabo, sifon, batarya gibi donatılar bedensel engellinin kullanabileceği şekilde düzenlenir.',
+          'Klozet yanlarında bedensel engelli kullanımına uygun olacak şekilde zemin döşemesinden 85-95 cm yükseklikte tutunma barı yerleştirilir.',
+          'Aynalar, alt kenarı bitmiş döşemeden en fazla 90 cm yükseklikte olacak şekilde, göz hizasında veya inip çıkan ayarlı veya öne doğru 10-15 derece eğik düzenlenir.',
+          'Tekerlekli sandalyenin tam bir dönüş yapmasına imkân sağlayacak kadar alan sağlanır.',
+          'Zemini kaygan olmayan malzeme ile kaplanır.',
+          'Sabunluk, havluluk ve kağıtlık gibi aksesuarlar bitmiş döşemeden 50-120 cm yüksekliğe monte edilir.',
+          'Resepsiyonla bağlantı alarm sistemi veya telefon bulunur.'
+        ]
+      },
+      {
+        madde: 'T21', kod: 'kT21c', etiket: 'Tebliğ Md. 21/c',
+        baslik: 'Erişilebilirlik – Yatak odaları',
+        sartlar: [
+          'Odalar, bedensel engellilerin rahatça hareket edip odayı kullanabileceği şekilde, uygun büyüklük ve konumdaki eşyalarla tefriş ve dekore edilir.',
+          'Dengesiz duran, sivri köşeli eşyalar bulundurulmaz.',
+          'Balkonlu odalarda balkona çıkış kapısında eşik bulunması halinde geçişi sağlamaya uygun yükseklikte ve pahlı olarak düzenleme yapılır.',
+          'İşitsel engelliler için en az bir müşteri yatak odasında acil uyarı sistemi sağlanır.',
+          'Oda giriş kapısı genişliği en az 90 cm olacak şekilde düzenlenir.',
+          'Oda numarasını gösteren bilgilendirme levhaları görme engellilerin kullanımına uygun şekilde düzenlenir.',
+          'Zemin kaplaması tekerlekli sandalye kullanımına uygun düzenlenir.',
+          'Dolap kapıları sürgülü veya kapı olmayacak şekilde düzenlenir.',
+          'Dolap askı yüksekliği en fazla 140 cm olacak şekilde düzenlenir.',
+          'Elektrik düğme ve prizleri ile odada bulunan tefriş-donanım elemanlarına ilişkin tüm kumanda ve kontrol panelleri zemin döşemesinden en fazla 120 cm, en az 40 cm yükseklikte olacak şekilde düzenlenir.',
+          'Yatak başucunda merkezi aydınlatma düğmesi bulunur.',
+          'Oda banyolarında; genel tuvaletlerde yapılan düzenlemelere ilave olarak bedensel engelli kullanımına uygun şekilde duş düzenlemesi yapılır. Bu bölümlerde oturma yeri ile uygun yerlerde tutunma barları sağlanır. Banyo kapısı açılımı rahat hareket imkânı verecek şekilde düzenlenir. Eşik yapılması halinde geçişi sağlamaya uygun yükseklikte ve pahlı olarak düzenleme yapılır.'
+        ]
+      },
+      {
+        madde: 'T21', kod: 'kT21d', etiket: 'Tebliğ Md. 21/d',
+        baslik: 'Erişilebilirlik – Diğer hususlar',
+        sartlar: [
+          'Tesis girişinden itibaren engelli müşteri odası ile genel tuvalete ve en az bir yeme-içme ünitesine (tesiste lokanta mevcut ise lokantaya, birden fazla lokanta varsa en az bir tanesine) engelsiz erişim sağlanır.',
+          'Engelsiz erişim asansörle sağlanıyorsa: kapı, kapanma aralığı beş saniyeden kısa olmayacak şekilde fotoselli olarak düzenlenir.',
+          'Engelsiz erişim asansörle sağlanıyorsa: kumanda düğmeleri zemin döşemesinden 90 cm-120 cm yükseklikte ve görme engellilerin kullanımına uygun şekilde düzenlenir.',
+          'Engelsiz erişim asansörle sağlanıyorsa: kabin içinde yüksekliği zemin döşemesinden 85-95 cm aralığında olacak şekilde tutunma barları sağlanır.',
+          'Engelsiz erişim asansörle sağlanıyorsa: kabin içi zemin kaplaması tekerlekli sandalye kullanımına uygun düzenlenir.',
+          'Engelsiz erişim asansörle sağlanıyorsa: kabinde sesli bilgilendirme bulunur.',
+          'Yeme-içme ünitelerinde en az 70 cm yüksekliğinde ve en az 50 cm genişliğinde diz boşluğu bırakılan masa düzenlemesi yapılır.',
+          'Erişilebilirlik düzenlemesi yapılması zorunlu konaklama tesislerinde açık ve kapalı yüzme havuzlarının en az birer adedinde bedensel engelli müşterilerin havuzu kullanmasına olanak sağlayan havuz asansörü yapılır.',
+          'Erişilebilirlik düzenlemesi yapılması zorunlu konaklama tesislerinden denize kıyısı bulunan ve iskele ve benzeri düzenlemeler olmaksızın denize doğrudan kumsaldan girilenlerde, oda sayısının yüzde biri oranında bedensel engelli müşterilerin denize ulaşmasını ve denize girmesini sağlayacak özelliklere sahip engelli plaj sandalyesi bulundurulur.'
+        ]
+      },
+      {
+        madde: 'T20', kod: 'kT20', etiket: 'Tebliğ Md. 20',
+        baslik: 'Servis merdiveni ve müşteri/servis asansörü',
+        sartlar: [
+          'Beş yıldızlı otellerde ve butik otellerde servis alanlarıyla bağlantılı olan korunaklı ve servise uygun ölçülerdeki kaçış merdiveni servis merdiveni olarak değerlendirilir.',
+          'Kademeli katlar şeklinde düzenlenmiş tesislerde servis/müşteri asansörü veya servis merdiveninin, hizmetin aksamaması kaydıyla her farklı kademedeki bölüme ulaşması zorunlu değildir.',
+          'Müşteri ve/veya servis asansörünün tesisin tüm katlarına ulaşmaması, ulaşılamayan kat sayısının, Yönetmelikte tesisin türü ve/veya sınıfı için getirilmiş olan asansör zorunluluğu kat sayısını aşmadığı sürece uygun görülür.',
+          'Ayrık ve yaygın yerleşimler şeklinde düzenlenmiş beş yıldızlı oteller ve butik otellerin, sadece müşteri yatak odası bulunan bloklarında; müşterinin inip çıkacağı kat sayısının en fazla iki kat olması durumunda müşteri asansörü ve servis asansörü/merdiveni aranmaz.'
         ]
       }
     ]

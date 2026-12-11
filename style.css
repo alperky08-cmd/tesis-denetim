@@ -43,6 +43,9 @@ main{max-width:760px;margin:0 auto;padding:12px 12px calc(40px + env(safe-area-i
 .form input,.form select,.form textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:16px}
 .form .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .req{color:var(--no)}
+.form .checks{display:flex;flex-direction:column;gap:6px}
+.form label.ck{display:flex;align-items:flex-start;gap:10px;margin:0;font-weight:400;font-size:15px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.form label.ck input{width:20px;height:20px;flex:none;margin:1px 0 0;accent-color:var(--brand)}
 
 /* İlerleme */
 .prog-wrap{padding:0 12px 10px}
@@ -57,6 +60,14 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 0;scrollbar-width:none}
 .chip{flex:none;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:999px;padding:4px 11px;font-size:13px;cursor:pointer}
 .chip.on{background:#fff;color:var(--brand)}
+/* Ana başlık sekmeleri */
+.tabs{display:flex;gap:4px;margin-top:10px;padding:3px;background:rgba(0,0,0,.18);border-radius:11px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar,.chips::-webkit-scrollbar{display:none}
+.tab{flex:1 0 0;min-width:130px;display:flex;flex-direction:column;align-items:center;gap:1px;border:0;background:transparent;color:#fff;border-radius:8px;padding:6px 8px;cursor:pointer;line-height:1.2}
+.tab .tn{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tab .tc{font-size:11px;opacity:.8}
+.tab.on{background:#fff;color:var(--brand);box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tab.add{border:1px dashed rgba(255,255,255,.45);opacity:.85}
 
 /* Bölümler */
 .sec{margin-bottom:14px}
@@ -123,6 +134,8 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .all td:first-child{width:52px;font-weight:600;white-space:nowrap}
 .all td:nth-child(3){width:96px}
 .all .n{white-space:pre-wrap}
+.report .lh{font-size:15px;font-weight:700;color:#fff;background:var(--brand);padding:6px 10px;border-radius:4px;margin:18px 0 4px;break-after:avoid}
+.lsum td:not(:first-child),.lsum th:not(:first-child){text-align:center;width:12%}
 .alert{background:var(--ot-bg);color:#7a4a08;border-radius:6px;padding:8px 10px;margin:8px 0}
 .sign{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px;margin-top:20px}
 .sign div{text-align:center;padding-top:50px;border-bottom:1px solid #999}
