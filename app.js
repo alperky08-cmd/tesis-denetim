@@ -109,6 +109,7 @@ function buildSections(tpl) {
         const n = cnt[m] = (cnt[m] || 0) + 1;
         const it = { id: `${tpl.idOnek || ''}${m}-${n}`, no: `${m}.${n}`, text: typeof sart === 'string' ? sart : sart.text };
         if (sart.secenekler) it.secenekler = [...sart.secenekler];
+        if (sart.kalemler) it.kalemler = [...sart.kalemler];
         return it;
       })
     };
@@ -136,7 +137,7 @@ function setLists(ids) {
 const TR_MAP = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u' };
 const norm = s => Array.from(String(s ?? ''), ch => { const l = ch.toLocaleLowerCase('tr'); return l.length === 1 ? (TR_MAP[l] || l) : ch.toLowerCase(); }).join('');
 const queryWords = () => norm(query).split(/\s+/).filter(Boolean);
-const matchesQuery = it => { const w = queryWords(); if (!w.length) return true; const h = norm(`${it.no} ${it.text} ${(it.secenekler || []).join(' ')}`); return w.every(x => h.includes(x)); };
+const matchesQuery = it => { const w = queryWords(); if (!w.length) return true; const h = norm(`${it.no} ${it.text} ${(it.secenekler || []).join(' ')} ${(it.kalemler || []).join(' ')}`); return w.every(x => h.includes(x)); };
 function highlight(text) {
   const w = queryWords(); if (!w.length) return esc(text);
   const n = norm(text), mark = new Array(text.length).fill(false);
@@ -318,6 +319,7 @@ function itemHTML(it) {
     <div class="item-head"><span class="no">${highlight(it.no)}</span><p>${highlight(it.text)}</p></div>
     ${it.secenekler ? `<div class="opts">${it.secenekler.map((o, i) => `<label class="opt ${a.secim?.includes(i) ? 'on' : ''}"><input type="checkbox" data-opt="${i}" ${a.secim?.includes(i) ? 'checked' : ''}><span class="on-no">${i + 1})</span><span>${highlight(o)}</span></label>`).join('')}
       <div class="opt-sum">${a.secim?.length ? `${a.secim.length} nitelik işaretlendi` : 'Henüz nitelik işaretlenmedi (en az biri gerekli)'}</div></div>` : ''}
+    ${it.kalemler ? kalemHTML(it, a) : ''}
     <div class="seg">${ORDER.map(k => `<button type="button" class="sbtn s-${k} ${st === k ? 'on' : ''}" data-status="${k}">${STATUS[k].label}</button>`).join('')}</div>
     <div class="note" ${showNote ? '' : 'hidden'}>
       <textarea data-note rows="2" placeholder="${st === 'saglamaz' ? 'Sağlamama gerekçesi / tespit…' : st === 'diger' ? 'Açıklama…' : 'Not…'}">${esc(a.note)}</textarea>
@@ -330,6 +332,24 @@ function itemHTML(it) {
     </div>
     ${photos.length ? `<div class="thumbs">${photos.map(p => `<img src="${p.data}" data-pid="${p.id}" alt="Fotoğraf">`).join('')}</div>` : ''}
   </article>`;
+}
+
+/* Var/yok işaretlenen kalemli şartlar (ör. odada bulunacaklar) */
+const kalemSay = (it, a) => { const k = a.kalem || {}; const v = Object.values(k); return { var: v.filter(x => x === 'var').length, yok: v.filter(x => x === 'yok').length, bos: it.kalemler.length - v.length }; };
+function kalemHTML(it, a) {
+  const k = a.kalem || {}, c = kalemSay(it, a);
+  return `<div class="kalemler">
+    ${it.kalemler.map((n, i) => `<div class="kl ${k[i] ? 'k-' + k[i] : ''}"><span class="kn">${highlight(n)}</span>
+      <span class="kb"><button type="button" class="${k[i] === 'var' ? 'on' : ''}" data-kalem="${i}" data-v="var">Var</button><button type="button" class="${k[i] === 'yok' ? 'on' : ''}" data-kalem="${i}" data-v="yok">Yok</button></span></div>`).join('')}
+    <div class="kl-foot"><span>${c.var} var • ${c.yok} yok${c.bos ? ` • ${c.bos} işaretlenmedi` : ''}</span>${c.bos ? '<button type="button" class="tbtn" data-kalem-all>Kalanların hepsi var</button>' : ''}</div>
+  </div>`;
+}
+// Kalemlere göre durum: herhangi biri yoksa Sağlamıyor, hepsi varsa Sağlıyor. Elle seçilen durum korunur.
+function kalemDurum(it, a) {
+  if (a.status && !a.otoDurum) return;
+  const c = kalemSay(it, a);
+  const st = c.yok ? 'saglamaz' : !c.bos ? 'saglar' : undefined;
+  if (st) { a.status = st; a.otoDurum = true; } else { delete a.status; delete a.otoDurum; }
 }
 
 function viewChecklist() {
@@ -447,7 +467,7 @@ function setQuery(v) {
   query = v;
   $('#qClear').hidden = !v;
   for (const it of allItems(cur)) {
-    if (it.secenekler) { rerenderItem(it.id); continue; }
+    if (it.secenekler || it.kalemler) { rerenderItem(it.id); continue; }
     const el = $(`.item[data-id="${it.id}"] .item-head`);
     if (el) el.innerHTML = `<span class="no">${highlight(it.no)}</span><p>${highlight(it.text)}</p>`;
   }
@@ -531,7 +551,8 @@ function viewReport() {
   const tag = st => `<span class="tag ${st || 'bos'}">${st ? STATUS[st].label : 'Değerlendirilmedi'}</span>`;
   // Fotoğraflar raporda tam genişlikte; dokununca büyük açılır, oradan kaydedilebilir
   const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${curPhotos[id].map(p => `<img src="${p.data}" data-pid="${p.id}" alt="Madde fotoğrafı">`).join('')}</div>` : '';
-  const optsHTML = i => i.secenekler ? `<ul class="ropts">${i.secenekler.map((o, k) => `<li class="${ans(i.id).secim?.includes(k) ? 'on' : ''}">${ans(i.id).secim?.includes(k) ? '☑' : '☐'} ${k + 1}) ${esc(o)}</li>`).join('')}</ul>` : '';
+  const kalemRap = i => { const k = ans(i.id).kalem || {}; return `<ul class="ropts rkalem">${i.kalemler.map((n, x) => `<li class="${k[x] || 'bos'}">${k[x] === 'var' ? '✓ Var' : k[x] === 'yok' ? '✗ Yok' : '○ İşaretlenmedi'} – ${esc(n)}</li>`).join('')}</ul>`; };
+  const optsHTML = i => i.kalemler ? kalemRap(i) : i.secenekler ? `<ul class="ropts">${i.secenekler.map((o, k) => `<li class="${ans(i.id).secim?.includes(k) ? 'on' : ''}">${ans(i.id).secim?.includes(k) ? '☑' : '☐'} ${k + 1}) ${esc(o)}</li>`).join('')}</ul>` : '';
   const pct = n => s.total ? '%' + Math.round(n / s.total * 100) : '';
   const degerlendirilen = s.saglar + s.saglamaz;
   const uyum = degerlendirilen ? Math.round(s.saglar / degerlendirilen * 100) : null;
@@ -662,10 +683,24 @@ document.addEventListener('click', async e => {
     const id = item.dataset.id, k = sb.dataset.status;
     const a = cur.answers[id] ||= {};
     a.status = a.status === k ? undefined : k;
+    delete a.otoDurum;
     if (!a.status && !a.note) delete cur.answers[id];
     scheduleSave(); updateProgress();
     const el = rerenderItem(id);
     if ((k === 'saglamaz' || k === 'diger') && a.status && !a.note) $('textarea', el)?.focus({ preventScroll: true });
+    return;
+  }
+  const kb = t.closest('[data-kalem], [data-kalem-all]');
+  if (kb && item) {
+    const id = item.dataset.id, it = allItems(cur).find(i => i.id === id);
+    const a = cur.answers[id] ||= {};
+    const k = a.kalem ||= {};
+    if (kb.matches('[data-kalem-all]')) it.kalemler.forEach((_, i) => { if (!k[i]) k[i] = 'var'; });
+    else { const i = kb.dataset.kalem, v = kb.dataset.v; if (k[i] === v) delete k[i]; else k[i] = v; }
+    if (!Object.keys(k).length) delete a.kalem;
+    kalemDurum(it, a);
+    if (!a.status && !a.note && !a.kalem && !a.secim) delete cur.answers[id];
+    scheduleSave(); updateProgress(); rerenderItem(id);
     return;
   }
   if (t.closest('[data-act="note"]') && item) {
