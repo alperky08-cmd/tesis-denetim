@@ -62,6 +62,7 @@ let cur = null;          // açık denetim
 let curPhotos = {};      // maddeId -> [{id,data}]
 let filter = 'all';
 let query = '';          // soru arama metni
+let searchOpen = false;  // arama kutusu açık mı (yer kazanmak için varsayılan kapalı)
 let tab = null;          // açık sekme (kontrol listesi id'si)
 const openNotes = new Set();
 
@@ -196,7 +197,7 @@ async function route() {
   if (p[0] === 'd' && p[1]) {
     const insp = await DB.get('inspections', p[1]);
     if (!insp) { location.hash = '#/'; return; }
-    if (!cur || cur.id !== insp.id) { openNotes.clear(); filter = 'all'; query = ''; tab = null; await loadPhotos(insp.id); }
+    if (!cur || cur.id !== insp.id) { openNotes.clear(); filter = 'all'; query = ''; searchOpen = false; tab = null; await loadPhotos(insp.id); }
     cur = insp;
     if (p[2] === 'bilgi') return viewInfo(cur);
     if (p[2] === 'rapor') return viewReport();
@@ -363,15 +364,15 @@ function viewChecklist() {
       <button type="button" class="tab-main" role="tab" data-tab="${id}" title="${esc(listInfo(id).ad)}"><span class="tn">${esc(listShort(id))}${levelShort(cur, id) ? ` · ${esc(levelShort(cur, id))}` : ''}</span><span class="tc" data-tc="${id}"></span></button>
       ${canClose ? `<button type="button" class="tab-x" data-close="${id}" aria-label="${esc(listShort(id))} sekmesini kapat" title="Sekmeyi kapat">×</button>` : ''}
     </div>`).join('')}
-    ${closed.length ? `<button type="button" class="tab add" data-addmenu aria-expanded="false"><span class="tn">+ Sekme ekle</span><span class="tc">${closed.length} liste</span></button>` : ''}
+    ${closed.length ? `<button type="button" class="tab add" data-addmenu aria-expanded="false"><span class="tn">+ Sekme ekle</span></button>` : ''}
   </div>
   ${closed.length ? `<div class="addmenu" id="addMenu" hidden>${closed.map(c => `<button type="button" data-addlist="${c.id}"><b>+ ${esc(c.kisaAd || c.ad)}</b><span>${esc(c.ad)}</span></button>`).join('')}</div>` : ''}`;
   setHeader(cur.tesis.ad, '#/',
-    `<a class="hbtn" href="#/d/${cur.id}/bilgi">Bilgiler</a><a class="hbtn" href="#/d/${cur.id}/rapor">Rapor</a>`,
+    `<button type="button" class="hbtn ico ${query ? 'act' : ''}" id="qToggle" aria-label="Soru ara" aria-expanded="${searchOpen || !!query}" title="Soru ara"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/></svg></button><a class="hbtn" href="#/d/${cur.id}/bilgi">Bilgiler</a><a class="hbtn" href="#/d/${cur.id}/rapor">Rapor</a>`,
     `<div class="prog-wrap">
        <div class="prog"><span id="progBar"></span></div>
        <div class="prog-txt"><span id="progTxt"></span><span id="progSum"></span></div>
-       <div class="search">
+       <div class="search" id="searchBox" ${searchOpen || query ? '' : 'hidden'}>
          <input type="search" id="q" placeholder="Soru ara (kelime ya da madde no)" value="${esc(query)}" autocomplete="off" enterkeyhint="search">
          <button type="button" id="qClear" aria-label="Aramayı temizle" ${query ? '' : 'hidden'}>×</button>
        </div>
@@ -463,9 +464,19 @@ function applyFilter() {
   updateTabCounts();
 }
 
+// Büyüteçle arama kutusunu aç/kapat; kapatınca arama da temizlenir
+function toggleSearch(open = $('#searchBox').hidden) {
+  searchOpen = open;
+  $('#searchBox').hidden = !open;
+  $('#qToggle').setAttribute('aria-expanded', open);
+  if (open) $('#q').focus();
+  else if (query) { $('#q').value = ''; setQuery(''); }
+}
+
 function setQuery(v) {
   query = v;
   $('#qClear').hidden = !v;
+  $('#qToggle')?.classList.toggle('act', !!v);
   for (const it of allItems(cur)) {
     if (it.secenekler || it.kalemler) { rerenderItem(it.id); continue; }
     const el = $(`.item[data-id="${it.id}"] .item-head`);
@@ -743,6 +754,7 @@ document.addEventListener('click', async e => {
   if (lp && cur) { setLevel(tab, +lp.dataset.levelPick); return; }
   const ch = t.closest('[data-filter]');
   if (ch) { filter = ch.dataset.filter; applyFilter(); window.scrollTo(0, 0); return; }
+  if (t.closest('#qToggle')) { toggleSearch(); return; }
   if (t.closest('#qClear')) { $('#q').value = ''; setQuery(''); $('#q').focus(); return; }
   const sh = t.closest('.sec-h');
   if (sh) { sh.parentElement.classList.toggle('closed'); return; }
@@ -809,7 +821,7 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => {
   if (e.target.id !== 'q') return;
   if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); window.scrollTo(0, 0); }
-  else if (e.key === 'Escape') { e.target.value = ''; setQuery(''); }
+  else if (e.key === 'Escape') { e.target.blur(); toggleSearch(false); }
 });
 
 document.addEventListener('submit', e => {
