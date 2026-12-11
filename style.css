@@ -108,6 +108,12 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .opt input{width:20px;height:20px;flex:none;margin:0;accent-color:var(--ok)}
 .opt .on-no{font-weight:700;color:var(--brand);flex:none}
 .opt-sum{font-size:12px;color:var(--muted)}
+.lvl-ask h3{margin:0 0 4px;font-size:17px}
+.lvl-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:12px}
+.lvl-btns .btn{font-weight:600;padding:14px 10px}
+.lvl-bar{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-left:5px solid var(--brand);border-radius:var(--r);padding:10px 12px;margin:4px 0 6px}
+.lvl-bar label{font-weight:600;font-size:14px;flex:1}
+.lvl-bar select{font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fff}
 .warn{font-size:12px;color:var(--no);margin-top:4px}
 .tools{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .tbtn{font-size:13px;border:1px dashed #c9d0da;background:#fafbfc;border-radius:8px;padding:6px 10px;cursor:pointer;color:var(--muted)}

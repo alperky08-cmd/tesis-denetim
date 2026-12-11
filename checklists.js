@@ -235,9 +235,11 @@ window.CHECKLISTS = [
     ad: 'Oteller',
     kisaAd: 'Oteller',
     idOnek: 'o',
+    // Sekme açılınca sınıf sorulur; seçilen sınıf ve altındaki bölümler gösterilir.
+    secim: { soru: 'Otel kaç yıldızlı?', etiket: 'Otel sınıfı', secenekler: [[1, '1 yıldızlı', '1★'], [2, '2 yıldızlı', '2★'], [3, '3 yıldızlı', '3★'], [4, '4 yıldızlı', '4★'], [5, '5 yıldızlı', '5★']] },
     bolumler: [
       {
-        madde: 19, kod: 'o19-1',
+        madde: 19, kod: 'o19-1', seviye: 1,
         baslik: 'Bir yıldızlı otel nitelikleri',
         sartlar: [
           'En az beş oda.',
@@ -246,7 +248,7 @@ window.CHECKLISTS = [
         ]
       },
       {
-        madde: 19, kod: 'o19-2',
+        madde: 19, kod: 'o19-2', seviye: 2,
         baslik: 'İki yıldızlı otel nitelikleri',
         sartlar: [
           'En az 10 oda.',
@@ -257,7 +259,7 @@ window.CHECKLISTS = [
         ]
       },
       {
-        madde: 19, kod: 'o19-3',
+        madde: 19, kod: 'o19-3', seviye: 3,
         baslik: 'Üç yıldızlı otel nitelikleri',
         sartlar: [
           'Kahvaltı salonu (yeterli büyüklükte oturma alanı ve servis mutfağı veya lokanta bulunması durumunda bu mahaller kahvaltı verme amaçlı da kullanılabilir, yazlık tesislerde bu amaçla kullanılan salonun bir kısmı açık olabilir).',
@@ -271,7 +273,7 @@ window.CHECKLISTS = [
         ]
       },
       {
-        madde: 19, kod: 'o19-4',
+        madde: 19, kod: 'o19-4', seviye: 4,
         baslik: 'Dört yıldızlı otel nitelikleri',
         sartlar: [
           'İlave bir yönetim odası.',
@@ -286,7 +288,7 @@ window.CHECKLISTS = [
         ]
       },
       {
-        madde: 19, kod: 'o19-5',
+        madde: 19, kod: 'o19-5', seviye: 5,
         baslik: 'Beş yıldızlı otel nitelikleri',
         sartlar: [
           'En az altmış oda.',

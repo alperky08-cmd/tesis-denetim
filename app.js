@@ -78,14 +78,33 @@ function inspLists(insp) {
   for (const s of insp.sections) { const l = secListOf(insp, s); if (!out.includes(l)) out.push(l); }
   return out;
 }
-const listSections = (insp, id) => insp.sections.filter(s => secListOf(insp, s) === id);
+// Ham bölümler (gizli olanlar dahil) — yalnızca liste ekleme/çıkarmada kullanılır
+const rawListSections = (insp, id) => insp.sections.filter(s => secListOf(insp, s) === id);
+
+/* Sınıf seçimli listeler (ör. Oteller: kaç yıldız). Şablonda "secim" ve bölümlerde "seviye" bulunur.
+   Seçilen değer ve altındaki bölümler görünür; üstündekiler ekranda, sayımda ve raporda yer almaz.
+   Gizlenen bölümlerin verisi silinmez; sınıf yükseltilince geri gelir. */
+const listSecim = id => listInfo(id).secim;
+const levelOf = (insp, id) => insp.secimler?.[id];
+function secLevel(insp, s) {
+  if (s.seviye != null) return s.seviye;
+  const b = listInfo(secListOf(insp, s)).bolumler?.find(x => (x.kod ?? String(x.madde)) === secKey(s));
+  return b?.seviye;
+}
+const needsLevel = (insp, id) => !!listSecim(id) && levelOf(insp, id) == null;
+const secVisible = (insp, s) => { const lv = secLevel(insp, s); if (lv == null) return true; const v = levelOf(insp, secListOf(insp, s)); return v != null && lv <= v; };
+const levelLabel = (insp, id) => { const c = listSecim(id), v = levelOf(insp, id); return c && v != null ? (c.secenekler.find(o => o[0] === v) || [v, String(v)])[1] : ''; };
+const levelShort = (insp, id) => { const c = listSecim(id), v = levelOf(insp, id); const o = c && v != null && c.secenekler.find(x => x[0] === v); return o ? (o[2] || o[1]) : ''; };
+const listTitle = (insp, id) => listInfo(id).ad + (levelLabel(insp, id) ? ` (${levelLabel(insp, id)})` : '');
+const listSections = (insp, id) => rawListSections(insp, id).filter(s => secVisible(insp, s));
+const visibleSections = insp => insp.sections.filter(s => secVisible(insp, s));
 // Şablondan denetime anlık kopya: mevzuat listesi sonradan değişse de eski denetimler bozulmaz.
 function buildSections(tpl) {
   const cnt = {};
   return tpl.bolumler.map(b => {
     const m = String(b.madde);
     return {
-      liste: tpl.id, madde: b.madde, kod: b.kod ?? m, ...(b.etiket ? { etiket: b.etiket } : {}), baslik: b.baslik,
+      liste: tpl.id, madde: b.madde, kod: b.kod ?? m, ...(b.etiket ? { etiket: b.etiket } : {}), ...(b.seviye != null ? { seviye: b.seviye } : {}), baslik: b.baslik,
       items: b.sartlar.map(sart => {
         const n = cnt[m] = (cnt[m] || 0) + 1;
         const it = { id: `${tpl.idOnek || ''}${m}-${n}`, no: `${m}.${n}`, text: typeof sart === 'string' ? sart : sart.text };
@@ -99,13 +118,13 @@ function buildSections(tpl) {
 function setLists(ids) {
   const have = inspLists(cur);
   const removed = have.filter(l => !ids.includes(l) && CHECKLISTS.some(c => c.id === l));
-  const used = removed.filter(l => listSections(cur, l).some(s => s.items.some(i => cur.answers[i.id] || curPhotos[i.id]?.length)));
+  const used = removed.filter(l => rawListSections(cur, l).some(s => s.items.some(i => cur.answers[i.id] || curPhotos[i.id]?.length)));
   if (used.length && !confirm(`“${used.map(l => listInfo(l).ad).join('”, “')}” sekmesinde işaretleme, not veya fotoğraf var. Sekme kapatılsın mı?\n\nVeriler silinmez; sekmeyi yeniden açarsanız hepsi geri gelir. Kapalı sekmeler rapora girmez.`)) return false;
   for (const s of cur.sections) s.liste = secListOf(cur, s);
   const keepUnknown = have.filter(l => !CHECKLISTS.some(c => c.id === l));
   cur.sections = [
-    ...keepUnknown.flatMap(l => listSections(cur, l)),
-    ...CHECKLISTS.filter(c => ids.includes(c.id)).flatMap(c => have.includes(c.id) ? listSections(cur, c.id) : buildSections(c))
+    ...keepUnknown.flatMap(l => rawListSections(cur, l)),
+    ...CHECKLISTS.filter(c => ids.includes(c.id)).flatMap(c => have.includes(c.id) ? rawListSections(cur, c.id) : buildSections(c))
   ];
   cur.checklistAd = inspLists(cur).map(l => listInfo(l).ad).join(' + ');
   return true;
@@ -139,7 +158,7 @@ async function saveNow() {
   await DB.put('inspections', cur);
 }
 
-const allItems = insp => insp.sections.flatMap(s => s.items);
+const allItems = insp => visibleSections(insp).flatMap(s => s.items);
 function stats(insp) {
   const c = { saglar: 0, saglamaz: 0, aranmaz: 0, diger: 0, bos: 0, total: 0 };
   for (const it of allItems(insp)) {
@@ -278,6 +297,16 @@ async function submitInfo(form) {
   location.hash = `#/d/${cur.id}`;
 }
 
+function setLevel(id, v) {
+  const before = listSections(cur, id);
+  (cur.secimler ||= {})[id] = v;
+  const hidden = before.filter(s => !secVisible(cur, s));
+  const hiddenUsed = hidden.some(s => s.items.some(i => cur.answers[i.id] || curPhotos[i.id]?.length));
+  scheduleSave();
+  viewChecklist(); window.scrollTo(0, 0);
+  toast(hiddenUsed ? `${levelLabel(cur, id)} seçildi. Gizlenen bölümlerdeki işaretlemeler silinmedi; sınıfı yükseltirseniz geri gelir.` : `${levelLabel(cur, id)} seçildi.`, hiddenUsed ? 4000 : 2200);
+}
+
 /* ---------- Kontrol listesi ---------- */
 function itemHTML(it) {
   const a = cur.answers[it.id] || {};
@@ -311,7 +340,7 @@ function viewChecklist() {
   const canClose = lists.length > 1;
   const tabsHTML = lists.length + closed.length < 2 ? '' : `<div class="tabs" role="tablist">${lists.map(id => `
     <div class="tab" data-tabw="${id}">
-      <button type="button" class="tab-main" role="tab" data-tab="${id}" title="${esc(listInfo(id).ad)}"><span class="tn">${esc(listShort(id))}</span><span class="tc" data-tc="${id}"></span></button>
+      <button type="button" class="tab-main" role="tab" data-tab="${id}" title="${esc(listInfo(id).ad)}"><span class="tn">${esc(listShort(id))}${levelShort(cur, id) ? ` · ${esc(levelShort(cur, id))}` : ''}</span><span class="tc" data-tc="${id}"></span></button>
       ${canClose ? `<button type="button" class="tab-x" data-close="${id}" aria-label="${esc(listShort(id))} sekmesini kapat" title="Sekmeyi kapat">×</button>` : ''}
     </div>`).join('')}
     ${closed.length ? `<button type="button" class="tab add" data-addmenu aria-expanded="false"><span class="tn">+ Sekme ekle</span><span class="tc">${closed.length} liste</span></button>` : ''}
@@ -338,7 +367,19 @@ function viewChecklist() {
 function renderTab() {
   $$('.tab[data-tabw]').forEach(w => { const on = w.dataset.tabw === tab; w.classList.toggle('on', on); $('.tab-main', w).setAttribute('aria-selected', on); });
   $('.tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  $('#app').innerHTML = listSections(cur, tab).map(s => `
+  const sc = listSecim(tab), lv = levelOf(cur, tab);
+  if (sc && lv == null) {
+    $('#app').innerHTML = `<div class="card lvl-ask">
+      <h3>${esc(sc.soru)}</h3>
+      <p class="muted small">Seçiminize göre yalnızca ilgili sınıfların soruları gelir. Seçimi sonradan sekmenin üstündeki kutudan değiştirebilirsiniz.</p>
+      <div class="lvl-btns">${sc.secenekler.map(([v, l]) => `<button type="button" class="btn" data-level-pick="${v}">${esc(l)}</button>`).join('')}</div>
+    </div>`;
+    updateProgress(); applyFilter();
+    return;
+  }
+  $('#app').innerHTML = (sc ? `<div class="lvl-bar"><label for="lvlSel">${esc(sc.etiket || sc.soru)}</label>
+      <select id="lvlSel" data-level-sel>${sc.secenekler.map(([v, l]) => `<option value="${v}" ${v === lv ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>` : '') +
+    listSections(cur, tab).map(s => `
     <section class="sec" data-sec="${esc(secKey(s))}">
       <h2 class="sec-h"><span class="t">${esc(secLabel(s))} – ${esc(s.baslik)}</span><span class="c"></span></h2>
       <div class="sec-body">${s.items.map(itemHTML).join('')}</div>
@@ -352,7 +393,7 @@ function renderTab() {
 function updateProgress() {
   const s = stats(cur);
   const bar = $('#progBar'); if (!bar) return;
-  bar.style.width = (s.done / s.total * 100) + '%';
+  bar.style.width = (s.total ? s.done / s.total * 100 : 0) + '%';
   $('#progTxt').textContent = `${s.done} / ${s.total} madde değerlendirildi`;
   if (!query.trim()) $('#progSum').textContent = `✓${s.saglar}  ✗${s.saglamaz}  –${s.aranmaz}  ?${s.diger}`;
   for (const sec of cur.sections) {
@@ -369,7 +410,7 @@ function updateTabCounts() {
   const searching = query.trim() || filter !== 'all';
   for (const el of $$('[data-tc]')) {
     const id = el.dataset.tc, items = listSections(cur, id).flatMap(s => s.items);
-    el.textContent = searching ? `${tabMatches(id)} madde` : `${items.filter(i => cur.answers[i.id]?.status).length}/${items.length}`;
+    el.textContent = needsLevel(cur, id) ? 'Sınıf seçin' : searching ? `${tabMatches(id)} madde` : `${items.filter(i => cur.answers[i.id]?.status).length}/${items.length}`;
   }
 }
 
@@ -522,7 +563,7 @@ function viewReport() {
     ${s.bos ? `${s.bos} madde henüz değerlendirilmedi. ` : ''}${eksikGerekce ? `${eksikGerekce} “Sağlamıyor/Diğer” maddesinde gerekçe eksik.` : ''}</div>` : ''}
   <div class="report">
     <h1>TURİZM TESİSİ DENETİM RAPORU</h1>
-    <div class="sub">${esc(lists.map(l => listInfo(l).ad).join(' • '))}</div>
+    <div class="sub">${esc(lists.map(l => listTitle(cur, l)).join(' • '))}</div>
 
     <h2>1. Tesis ve denetim bilgileri</h2>
     <table class="kv">
@@ -541,7 +582,7 @@ function viewReport() {
     </table>
     ${multi ? `<table class="lsum" style="margin-top:10px">
       <tr><th>Ana başlık</th><th>Sağlıyor</th><th>Sağlamıyor</th><th>Aranmaz</th><th>Diğer</th><th>Değ. edilmedi</th></tr>
-      ${lists.map(l => { const c = listStats(l); return `<tr><td>${esc(listInfo(l).ad)}</td><td>${c.saglar}</td><td>${c.saglamaz}</td><td>${c.aranmaz}</td><td>${c.diger}</td><td>${c.bos}</td></tr>`; }).join('')}
+      ${lists.map(l => { const c = listStats(l); return `<tr><td>${esc(listTitle(cur, l))}</td><td>${c.saglar}</td><td>${c.saglamaz}</td><td>${c.aranmaz}</td><td>${c.diger}</td><td>${c.bos}</td></tr>`; }).join('')}
     </table>` : ''}
     ${uyum !== null ? `<p>Aranan şartlar içinde uygunluk oranı: <b>%${uyum}</b> (${s.saglar} / ${degerlendirilen}; “Aranmaz” ve “Diğer” hariç).</p>` : ''}
 
@@ -551,7 +592,7 @@ function viewReport() {
     ${s.diger ? `<h2>4. “Diğer” olarak değerlendirilen maddeler</h2>${findings('diger')}` : ''}
 
     <h2>${s.diger ? 5 : 4}. Madde madde değerlendirme</h2>
-    ${lists.map(l => (multi ? `<div class="lh">${esc(listInfo(l).ad)}</div>` : '') + listSections(cur, l).map(sec => `
+    ${lists.map(l => (multi ? `<div class="lh">${esc(listTitle(cur, l))}</div>` : '') + (needsLevel(cur, l) ? '<p class="muted">Sınıf seçilmediği için bu listede değerlendirme yapılmamıştır.</p>' : '') + listSections(cur, l).map(sec => `
       <h3>${esc(secLabel(sec))} – ${esc(sec.baslik)}</h3>
       <table class="all">
         <tr><th>No</th><th>Şart</th><th>Durum</th></tr>
@@ -663,6 +704,8 @@ document.addEventListener('click', async e => {
     toast(`“${listShort(id)}” sekmesi açıldı.`);
     return;
   }
+  const lp = t.closest('[data-level-pick]');
+  if (lp && cur) { setLevel(tab, +lp.dataset.levelPick); return; }
   const ch = t.closest('[data-filter]');
   if (ch) { filter = ch.dataset.filter; applyFilter(); window.scrollTo(0, 0); return; }
   if (t.closest('#qClear')) { $('#q').value = ''; setQuery(''); $('#q').focus(); return; }
@@ -711,6 +754,8 @@ document.addEventListener('change', e => {
   if (t.matches('[data-photo]') && t.files.length) {
     const id = t.closest('.item').dataset.id;
     addPhotos(id, Array.from(t.files));
+  } else if (t.matches('[data-level-sel]')) {
+    setLevel(tab, +t.value);
   } else if (t.matches('[data-opt]')) {
     const id = t.closest('.item').dataset.id, i = +t.dataset.opt;
     const a = cur.answers[id] ||= {};
