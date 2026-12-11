@@ -366,5 +366,37 @@ window.CHECKLISTS = [
         ]
       }
     ]
+  },
+  {
+    id: 'evraklar',
+    ad: 'İstenilecek Evraklar',
+    kisaAd: 'Evraklar',
+    idOnek: 'e',
+    bolumler: [
+      {
+        madde: 'E', kod: 'eE', etiket: 'Evraklar',
+        baslik: 'Tesisten istenecek belgeler',
+        sartlar: [
+          'İş yeri açma ve çalışma ruhsatı.',
+          'Vergi levhası.',
+          'İlkyardım sertifikalı personel.',
+          'Can kurtaran sertifikaları (en az 2 adet).',
+          'Haşere ilaçlamasına ilişkin periyodik bakım sözleşmesi ya da fatura.',
+          'GSTC sertifikası (4-5 yıldızlı oteller, tatil köyleri, butik oteller ve özel konaklama tesisleri; belge talebi ve yenilenmesini gerektiren durumlarda 3. aşama doğrulama belgesini almak zorunda).',
+          'Müzik lisans belgesi.',
+          'UETS.',
+          'Tapu.',
+          'SGK hizmet dökümü (son ay).',
+          'Asansör, klima, havalandırma gibi tesisat mahallerinin periyodik bakımlarına ilişkin sözleşmeler veya son bakımlarına ilişkin faturalar. (Bakımlar tesiste görevli personel tarafından yapılıyorsa ilgili personelin sertifikaları.)',
+          'Masaj, sağlık, güzellik merkezleri, bakım, çocuk oyun üniteleri, su sporları, okçuluk, binicilik ünitelerinde çalışan personelin sertifikaları.',
+          'Personelin işbaşı ve diğer eğitimlerine ilişkin tutanaklar.',
+          'İl müdürlüğünce onaylı fiyat tarifesi.',
+          'Kat vaziyet planı.',
+          'Sağlık hizmeti alınıyorsa bu hizmete ilişkin doktor veya sağlık kuruluşu ile imzalanan sözleşme.',
+          'Turizm katkı payının ödenmesine ilişkin belge (DTİP\'lerde istenmez).',
+          'Diğer gerekli görülen belgeler.'
+        ]
+      }
+    ]
   }
 ];
