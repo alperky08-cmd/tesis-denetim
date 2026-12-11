@@ -1,5 +1,5 @@
 // Çevrimdışı çalışma: uygulama dosyalarını önbelleğe alır.
-const CACHE = 'tesis-denetim-v1';
+const CACHE = 'tesis-denetim-v2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'checklists.js', 'manifest.json', 'icon.svg'];
 
 self.addEventListener('install', e => {

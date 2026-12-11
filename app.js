@@ -61,7 +61,27 @@ const DB = (() => {
 let cur = null;          // açık denetim
 let curPhotos = {};      // maddeId -> [{id,data}]
 let filter = 'all';
+let query = '';          // soru arama metni
 const openNotes = new Set();
+
+/* ---------- Arama ---------- */
+// Büyük/küçük harf ve Türkçe karakter farkını yok sayar (ör. "saglik" → "sağlık").
+// Her karakter tek karaktere eşlendiği için konumlar orijinal metinle aynı kalır.
+const TR_MAP = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u' };
+const norm = s => Array.from(String(s ?? ''), ch => { const l = ch.toLocaleLowerCase('tr'); return l.length === 1 ? (TR_MAP[l] || l) : ch.toLowerCase(); }).join('');
+const queryWords = () => norm(query).split(/\s+/).filter(Boolean);
+const matchesQuery = it => { const w = queryWords(); if (!w.length) return true; const h = norm(`${it.no} ${it.text}`); return w.every(x => h.includes(x)); };
+function highlight(text) {
+  const w = queryWords(); if (!w.length) return esc(text);
+  const n = norm(text), mark = new Array(text.length).fill(false);
+  for (const x of w) { let i = n.indexOf(x); while (i !== -1) { mark.fill(true, i, i + x.length); i = n.indexOf(x, i + 1); } }
+  let out = '', on = false;
+  for (let i = 0; i < text.length; i++) {
+    if (mark[i] !== on) { out += mark[i] ? '<mark>' : '</mark>'; on = mark[i]; }
+    out += esc(text[i]);
+  }
+  return out + (on ? '</mark>' : '');
+}
 let saveTimer;
 
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
@@ -109,7 +129,7 @@ async function route() {
   if (p[0] === 'd' && p[1]) {
     const insp = await DB.get('inspections', p[1]);
     if (!insp) { location.hash = '#/'; return; }
-    if (!cur || cur.id !== insp.id) { openNotes.clear(); filter = 'all'; await loadPhotos(insp.id); }
+    if (!cur || cur.id !== insp.id) { openNotes.clear(); filter = 'all'; query = ''; await loadPhotos(insp.id); }
     cur = insp;
     if (p[2] === 'bilgi') return viewInfo(cur);
     if (p[2] === 'rapor') return viewReport();
@@ -205,7 +225,7 @@ async function submitInfo(form) {
       })),
       answers: {}, genel: ''
     };
-    curPhotos = {}; openNotes.clear(); filter = 'all';
+    curPhotos = {}; openNotes.clear(); filter = 'all'; query = '';
   }
   Object.assign(cur, { tesis, tarih: f.tarih, neden: f.neden, denetciler: f.denetciler });
   await saveNow();
@@ -220,7 +240,7 @@ function itemHTML(it) {
   const needWhy = st === 'saglamaz' || st === 'diger';
   const showNote = !!a.note || needWhy || openNotes.has(it.id);
   return `<article class="item ${st ? 'st-' + st : ''}" data-id="${it.id}">
-    <div class="item-head"><span class="no">${it.no}</span><p>${esc(it.text)}</p></div>
+    <div class="item-head"><span class="no">${highlight(it.no)}</span><p>${highlight(it.text)}</p></div>
     <div class="seg">${ORDER.map(k => `<button type="button" class="sbtn s-${k} ${st === k ? 'on' : ''}" data-status="${k}">${STATUS[k].label}</button>`).join('')}</div>
     <div class="note" ${showNote ? '' : 'hidden'}>
       <textarea data-note rows="2" placeholder="${st === 'saglamaz' ? 'Sağlamama gerekçesi / tespit…' : st === 'diger' ? 'Açıklama…' : 'Not…'}">${esc(a.note)}</textarea>
@@ -241,6 +261,10 @@ function viewChecklist() {
     `<div class="prog-wrap">
        <div class="prog"><span id="progBar"></span></div>
        <div class="prog-txt"><span id="progTxt"></span><span id="progSum"></span></div>
+       <div class="search">
+         <input type="search" id="q" placeholder="Soru ara (kelime ya da madde no)" value="${esc(query)}" autocomplete="off" enterkeyhint="search">
+         <button type="button" id="qClear" aria-label="Aramayı temizle" ${query ? '' : 'hidden'}>×</button>
+       </div>
        <div class="chips">
          ${[['all', 'Tümü'], ['bos', 'Cevaplanmamış'], ['saglamaz', 'Sağlamıyor'], ['diger', 'Diğer'], ['saglar', 'Sağlıyor'], ['aranmaz', 'Aranmaz']]
            .map(([k, l]) => `<button type="button" class="chip ${filter === k ? 'on' : ''}" data-filter="${k}">${l}</button>`).join('')}
@@ -251,7 +275,7 @@ function viewChecklist() {
       <h2 class="sec-h"><span class="t">Madde ${s.madde} – ${esc(s.baslik)}</span><span class="c"></span></h2>
       <div class="sec-body">${s.items.map(itemHTML).join('')}</div>
     </section>`).join('') + `
-    <div class="empty" id="noMatch" hidden>Bu filtreye uyan madde yok.</div>
+    <div class="empty" id="noMatch" hidden></div>
     <a class="btn primary block" href="#/d/${cur.id}/rapor" style="margin-top:8px">Raporu oluştur</a>`;
   updateProgress();
   applyFilter();
@@ -262,7 +286,7 @@ function updateProgress() {
   const bar = $('#progBar'); if (!bar) return;
   bar.style.width = (s.done / s.total * 100) + '%';
   $('#progTxt').textContent = `${s.done} / ${s.total} madde değerlendirildi`;
-  $('#progSum').textContent = `✓${s.saglar}  ✗${s.saglamaz}  –${s.aranmaz}  ?${s.diger}`;
+  if (!query.trim()) $('#progSum').textContent = `✓${s.saglar}  ✗${s.saglamaz}  –${s.aranmaz}  ?${s.diger}`;
   for (const sec of cur.sections) {
     const el = $(`.sec[data-madde="${sec.madde}"] .c`);
     if (el) el.textContent = `${sec.items.filter(i => cur.answers[i.id]?.status).length}/${sec.items.length}`;
@@ -271,17 +295,35 @@ function updateProgress() {
 
 function applyFilter() {
   $$('.chip').forEach(c => c.classList.toggle('on', c.dataset.filter === filter));
-  let any = false;
+  let any = false, found = 0;
+  const items = new Map(allItems(cur).map(i => [i.id, i]));
   for (const sec of $$('.sec')) {
     let vis = 0;
     for (const el of $$('.item', sec)) {
       const st = cur.answers[el.dataset.id]?.status;
-      const show = filter === 'all' || (filter === 'bos' ? !st : st === filter);
+      const show = (filter === 'all' || (filter === 'bos' ? !st : st === filter)) && matchesQuery(items.get(el.dataset.id));
       el.hidden = !show; if (show) vis++;
     }
     sec.hidden = vis === 0; if (vis) any = true;
+    found += vis;
+    // Arama yapılırken kapalı bölümler de açılır, böylece bulunan sorular görünür.
+    if (query.trim() && vis) sec.classList.remove('closed');
   }
-  const nm = $('#noMatch'); if (nm) nm.hidden = any;
+  const nm = $('#noMatch');
+  if (nm) { nm.hidden = any; nm.textContent = query.trim() ? `“${query.trim()}” için uyan madde bulunamadı.` : 'Bu filtreye uyan madde yok.'; }
+  const sum = $('#progSum');
+  if (sum && query.trim()) sum.textContent = `${found} madde bulundu`;
+}
+
+function setQuery(v) {
+  query = v;
+  $('#qClear').hidden = !v;
+  for (const it of allItems(cur)) {
+    const el = $(`.item[data-id="${it.id}"] .item-head`);
+    if (el) el.innerHTML = `<span class="no">${highlight(it.no)}</span><p>${highlight(it.text)}</p>`;
+  }
+  updateProgress();
+  applyFilter();
 }
 
 function rerenderItem(id) {
@@ -479,6 +521,7 @@ document.addEventListener('click', async e => {
   if (t.matches('.thumbs img')) return openLightbox(t.dataset.pid);
   const ch = t.closest('[data-filter]');
   if (ch) { filter = ch.dataset.filter; applyFilter(); window.scrollTo(0, 0); return; }
+  if (t.closest('#qClear')) { $('#q').value = ''; setQuery(''); $('#q').focus(); return; }
   const sh = t.closest('.sec-h');
   if (sh) { sh.parentElement.classList.toggle('closed'); return; }
 
@@ -502,6 +545,7 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.id === 'q') { setQuery(t.value); return; }
   if (t.matches('[data-note]')) {
     const item = t.closest('.item'), id = item.dataset.id;
     const a = cur.answers[id] ||= {};
@@ -522,6 +566,13 @@ document.addEventListener('change', e => {
     const id = t.closest('.item').dataset.id;
     addPhotos(id, Array.from(t.files));
   } else if (t.id === 'importFile' && t.files[0]) importFile(t.files[0]);
+});
+
+// Arama kutusunda Enter klavyeyi kapatır (sonuçlar görünsün), Esc aramayı temizler
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'q') return;
+  if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); window.scrollTo(0, 0); }
+  else if (e.key === 'Escape') { e.target.value = ''; setQuery(''); }
 });
 
 document.addEventListener('submit', e => {
