@@ -15,6 +15,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .top h1{font-size:17px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hbtn{color:#fff;text-decoration:none;font-size:15px;background:rgba(255,255,255,.15);border:0;border-radius:8px;padding:7px 11px;cursor:pointer;white-space:nowrap;display:inline-block}
 #hact{display:flex;gap:6px}
+.hbtn.ico{display:inline-flex;align-items:center;justify-content:center;padding:7px 10px}
+.hbtn.ico.act{background:#fff;color:var(--brand)}
 #hsub{max-width:760px;margin:0 auto}
 #hsub:empty{display:none}
 
@@ -61,16 +63,16 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .chip{flex:none;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:999px;padding:4px 11px;font-size:13px;cursor:pointer}
 .chip.on{background:#fff;color:var(--brand)}
 /* Ana başlık sekmeleri */
-.tabs{display:flex;gap:4px;margin-top:10px;padding:3px;background:rgba(0,0,0,.18);border-radius:11px;overflow-x:auto;scrollbar-width:none}
+.tabs{display:flex;gap:3px;margin-top:8px;padding:3px;background:rgba(0,0,0,.18);border-radius:11px;overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar,.chips::-webkit-scrollbar{display:none}
-.tab{flex:1 0 0;min-width:140px;display:flex;align-items:stretch;border-radius:8px;color:#fff}
-.tab-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;border:0;background:transparent;color:inherit;padding:6px 4px 6px 8px;cursor:pointer;line-height:1.2;border-radius:8px}
-.tab .tn{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.tab .tc{font-size:11px;opacity:.8}
-.tab-x{flex:none;width:30px;border:0;background:transparent;color:inherit;opacity:.65;font-size:20px;line-height:1;cursor:pointer;border-radius:0 8px 8px 0}
+.tab{flex:0 0 auto;max-width:62vw;display:flex;align-items:stretch;border-radius:7px;color:#fff}
+.tab-main{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;border:0;background:transparent;color:inherit;padding:5px 2px 5px 10px;cursor:pointer;line-height:1.2;border-radius:7px}
+.tab .tn{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tab .tc{font-size:11px;opacity:.75;white-space:nowrap;flex:none}
+.tab-x{flex:none;width:26px;border:0;background:transparent;color:inherit;opacity:.6;font-size:17px;line-height:1;cursor:pointer;border-radius:0 7px 7px 0}
 .tab-x:hover,.tab-x:focus-visible{opacity:1;background:rgba(0,0,0,.08)}
 .tab.on{background:#fff;color:var(--brand);box-shadow:0 1px 3px rgba(0,0,0,.2)}
-.tab.add{flex:0 0 auto;min-width:110px;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:transparent;border:1px dashed rgba(255,255,255,.45);padding:6px 10px;cursor:pointer;opacity:.9}
+.tab.add{flex:0 0 auto;align-items:center;justify-content:center;background:transparent;border:1px dashed rgba(255,255,255,.45);padding:5px 10px;cursor:pointer;opacity:.9}
 .addmenu{display:flex;flex-direction:column;gap:6px;margin-top:8px;background:#fff;border-radius:10px;padding:8px;max-height:50vh;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .addmenu button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid var(--line);background:#fafbfc;border-radius:8px;padding:8px 10px;cursor:pointer;color:var(--ink)}
 .addmenu button b{font-size:14px;color:var(--brand)}
