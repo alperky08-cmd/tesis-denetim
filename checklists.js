@@ -229,5 +229,135 @@ window.CHECKLISTS = [
         ]
       }
     ]
+  },
+  {
+    id: 'oteller',
+    ad: 'Oteller',
+    kisaAd: 'Oteller',
+    idOnek: 'o',
+    bolumler: [
+      {
+        madde: 19, kod: 'o19-1',
+        baslik: 'Bir yıldızlı otel nitelikleri',
+        sartlar: [
+          'En az beş oda.',
+          'Resepsiyon ile bekleme bölümünden oluşan lobi.',
+          'Oturma alanı ve bu alanda sıcak ve soğuk içecek hizmeti.'
+        ]
+      },
+      {
+        madde: 19, kod: 'o19-2',
+        baslik: 'İki yıldızlı otel nitelikleri',
+        sartlar: [
+          'En az 10 oda.',
+          'Yönetim odası.',
+          'Odalarda televizyon.',
+          'Odalarda saç kurutma makinesi.',
+          'Yatak katlarında kat hizmetleri ofisi veya dolap.'
+        ]
+      },
+      {
+        madde: 19, kod: 'o19-3',
+        baslik: 'Üç yıldızlı otel nitelikleri',
+        sartlar: [
+          'Kahvaltı salonu (yeterli büyüklükte oturma alanı ve servis mutfağı veya lokanta bulunması durumunda bu mahaller kahvaltı verme amaçlı da kullanılabilir, yazlık tesislerde bu amaçla kullanılan salonun bir kısmı açık olabilir).',
+          'İklim koşullarına göre genel mahallerde klima.',
+          'Odalarda en az bir sandalye veya koltuk.',
+          'Odalarda valizlik.',
+          'Odalarda kıymetli eşya kasası.',
+          'Genel mahallerde internet hizmeti.',
+          'Çamaşır yıkama ve ütüleme hizmeti ile bu hizmete ilişkin çamaşır torbası ve fiyat listesi.',
+          'Girişte rüzgarlık, hava perdesi, döner kapı veya benzeri düzenleme.'
+        ]
+      },
+      {
+        madde: 19, kod: 'o19-4',
+        baslik: 'Dört yıldızlı otel nitelikleri',
+        sartlar: [
+          'İlave bir yönetim odası.',
+          'Tesis yatak kapasitesinin aynı anda en az %30’una hizmet veren lokanta veya lokantalar.',
+          'Yatak katlarında kat hizmetleri ofisi (ayrık, yaygın ve az katlı yerleşimler şeklinde düzenlenmiş tesislerde hizmetin aksamaması kaydıyla kat ofisinin her katta bulunması zorunlu değildir).',
+          'Bagaj odası ve bu mahalde emanet hizmeti ile bagaj taşıma hizmeti.',
+          'Odalarda ve genel mahallerde klima, odalarda internet hizmeti.',
+          'Odalarda ve banyolarda; bornoz, diş temizlik kiti, traş kiti, tırnak törpüsü, cımbız, tırnak makası, tek kullanımlık terlik, dikiş kiti, ayakkabı sileceği, ayakkabı cilası, duş bonesi, duş köpüğü, duş jeli, vücut losyonu, saç kremi, makyaj temizleme pamuğu, kulak temizliği pamuğu, hijyen poşeti, kutu kâğıt mendil, bloknot-kalem, uyku gözlüğü, şemsiye gibi toplam en az on çeşit buklet malzemesi.',
+          'Kuru temizleme hizmeti ve bu hizmete ilişkin fiyat listesi.',
+          'Toplam personelin en az %15’i oranında konusunda eğitim almış veya sertifikalı personel.',
+          'Konusunda eğitimli veya en az beş yıl deneyim sahibi idari personel.'
+        ]
+      },
+      {
+        madde: 19, kod: 'o19-5',
+        baslik: 'Beş yıldızlı otel nitelikleri',
+        sartlar: [
+          'En az altmış oda.',
+          'Kat sayısı itibarıyla müşteri asansörü zorunlu olanlarda servis alanları ile bağlantılı servis asansörü (Müşteri asansörü zorunlu olmayan tesislerde servis merdiveni yeterli görülür, konaklama üniteleri ayrık, yaygın ve az katlı yerleşimler şeklinde düzenlenen tesislerde servis merdiveni veya asansörü ile ilgili esaslar tebliğ ile belirlenir).',
+          'Odalarda mini bar ile içecek türlerine uygun servis malzemesi.',
+          'Odalarda sehpa.',
+          'Odalarda sofa veya kanepe ya da kişi başına bir koltuktan oluşan oturma grubu.',
+          'Odalarda uluslararası kanal erişimi olan panel televizyon.',
+          'Odalarda ve banyolarda ilave en az beş çeşit buklet malzemesi.',
+          'Odalarda müşterinin sıcak içecek hazırlamasına imkân sağlayan donanım ve servis malzemesi.',
+          'Odalarda boy aynası.',
+          'Yatak başucunda priz.',
+          'Yatak başucunda banyo hariç oda aydınlatmasının kontrolü imkânı.',
+          'Banyolarda resepsiyonla bağlantılı telefon veya odalarda telsiz telefon.',
+          'Oda servisi hizmeti ve bu hizmete ilişkin bilgilendirme ile menü.',
+          'Yatak kat koridorlarında resepsiyonla bağlantılı telefon.',
+          'Toplam personelin en az %30’u oranında konusunda eğitim almış veya sertifikalı personel.',
+          'Resepsiyondan ayrı bir mahalde konusunda eğitimli ve deneyimli personel tarafından verilen müşteri ilişkileri ve danışmanlık hizmetleri.',
+          'Oda sayısının %10’u oranında otopark hizmetinin görevli personel aracılığıyla sağlanmasına yönelik hizmet.',
+          'Müşteri girişinden ayrı personel ve malzeme girişi.'
+        ]
+      }
+    ]
+  },
+  {
+    id: 'gastronomi',
+    ad: 'Gastronomi Tesisleri',
+    kisaAd: 'Gastronomi tesisleri',
+    idOnek: 'g',
+    bolumler: [
+      {
+        madde: 26, kod: 'g26a', etiket: 'Madde 26/2-a',
+        baslik: 'Aranan niteliklerden en az biri',
+        sartlar: [
+          {
+            text: 'Aşağıdaki niteliklerden en az birinin sağlanması gerekir. Tesiste sağlanan niteliklerin tümünü işaretleyin.',
+            secenekler: [
+              'İşletmenin, seri üretim ve hazır yemek haricinde, yeme-içme alanında yerel, bölgesel, ulusal ya da uluslararası yazılı ve görsel basında marka bilinirliği veya ün sahibi olması.',
+              'İşletmenin (1) numaralı alt bentteki nitelikleri sağlayan bir işletmenin kullanım hakkını içeren franchise, işletmecilik anlaşması veya benzeri sözleşmeye dayanan bir hakka sahip olması.',
+              'Başvuru sahibi gerçek kişinin veya başvuru sahibi tüzel kişi ise hâkim ortağının veya ortaklarının hisselerinin yüzde ellibirinden fazlasına sahip olduğu diğer şirketin; belge talebinde bulunulan işletme haricinde (1) veya (2) numaralı alt bentte sayılan niteliklere sahip ayrı bir işletmesinin olması.',
+              'Başvuru sahibi gerçek kişinin veya tüzel kişinin hâkim ortağının veya hisselerin çoğunluğuna sahip ortaklarının gastronomi dalında; ulusal veya uluslararası örgün eğitim kurumlarından diplomasının veya Mesleki Yeterlilik Kurumu tarafından yetkilendirilmiş belgelendirme kuruluşlarınca düzenlenen mesleki yeterlilik belgesinin bulunması.',
+              'Tesisin, yoğun turizm faaliyetlerinin bulunduğu bir bölgede yer alması.'
+            ]
+          }
+        ]
+      },
+      {
+        madde: 26, kod: 'g26b', etiket: 'Madde 26/2-b',
+        baslik: 'Tesiste ayrıca aranan nitelikler',
+        sartlar: [
+          'Mutfak alanı en az yirmibeş metrekare olmak kaydıyla, 14 üncü maddenin beşinci fıkrasının (f) bendinde belirtilen niteliklere sahip alakart hizmeti verilen lokantanın bulunması.',
+          'Yemek salonunun taban döşemesinin mevcut arazi seviyesi üzerinde yer alması ve en az bir cepheden yeterli doğal aydınlatma imkânı sağlanması.',
+          'Kadın ve erkek müşteriler için ayrı tuvalet ve lavabo düzenlemesinin bulunması.',
+          'Yemek salonunda klima sisteminin bulunması.',
+          'Nitelikli tefriş, dekorasyon, donanım ve servis malzemeleri, başka uluslara ait mutfaklara yönelik olarak faaliyet gösterilmesi durumunda o ülkenin kültürünü yansıtacak şekilde kaliteli ve nitelikli olması veya bu kültüre ait unsurların bulundurulması.',
+          'Mutfak şefinin gastronomi alanında; ulusal veya uluslararası örgün eğitim kurumlarından diplomasının veya Mesleki Yeterlilik Kurumu tarafından yetkilendirilmiş belgelendirme kuruluşlarınca düzenlenen mesleki yeterlilik belgesinin veya ödülünün bulunması ya da yerel, ulusal veya uluslararası tanınırlığının olması; başka bir ulusa ait mutfağa yönelik olarak faaliyet gösterilmesi durumunda, bu alanda eğitimli mutfak şefinin istihdam edilmesi.',
+          'Çalışan personelin en az yüzde yirmisinin konusunda deneyimli veya eğitim almış olması.',
+          'Menüdeki ürünlerin içeriklerinin ve bu içeriklerin alerjen özelliklerinin, vejetaryen veya vegan tüketimine uygunluklarının, inanç hassasiyetine yönelik içerik taşıyıp taşımadığı hususlarının, biri Türkçe olmak üzere en az iki dilde belirtilmesi.',
+          'Ulusal, yöresel ve geleneksel mutfakla hizmet verilmesi durumunda; yiyecek malzemelerinin en az beş çeşidinin yöresel ürünlerden seçilmesi, geleneksel usul veya geleneksel usulün modern yöntemlerle yorumlanarak pişirilmesi ve sunumu, anlatımı ve menüde açıklanması.',
+          'Başka bir ulusa ait mutfağa yönelik olarak faaliyet gösterilmesi durumunda, yiyecek malzemelerinin sunumu yapılan mutfağa özgü ürünlerle geleneksel usul veya geleneksel usulün modern yöntemlerle yorumlanarak pişirilmesi ve sunumu, anlatımı ve menüde açıklanması.',
+          'Dünya mutfağına yönelik olarak faaliyet gösterilmesi durumunda; başlangıç, ara sıcak, ana yemek ve tatlı çeşitlerinden en az üçer adet olacak şekilde kaliteli malzemelerle ürünlerin hazırlanması ve uygun servis malzemeleriyle müşteriye sunulması, anlatımı ve menüde açıklanması.',
+          'Sunulan yiyecek ürünlerinin işletme tarafından hazırlanması.'
+        ]
+      },
+      {
+        madde: 26, kod: 'g26-4', etiket: 'Madde 26/4',
+        baslik: 'Korunması gerekli taşınmaz kültür varlıkları',
+        sartlar: [
+          'Korunması gerekli taşınmaz kültür varlığında yer alan işletmelerde, 14 üncü maddenin beşinci fıkrasının (f) bendinde belirtilen mahallerin metrik ölçüleri ve mutfak ile yemek salonu arasında servis bağlantısı hususlarında, yapının niteliğine göre değerlendirme yapılır.'
+        ]
+      }
+    ]
   }
 ];

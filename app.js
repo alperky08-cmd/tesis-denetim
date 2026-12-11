@@ -86,7 +86,12 @@ function buildSections(tpl) {
     const m = String(b.madde);
     return {
       liste: tpl.id, madde: b.madde, kod: b.kod ?? m, ...(b.etiket ? { etiket: b.etiket } : {}), baslik: b.baslik,
-      items: b.sartlar.map(text => { const n = cnt[m] = (cnt[m] || 0) + 1; return { id: `${tpl.idOnek || ''}${m}-${n}`, no: `${m}.${n}`, text }; })
+      items: b.sartlar.map(sart => {
+        const n = cnt[m] = (cnt[m] || 0) + 1;
+        const it = { id: `${tpl.idOnek || ''}${m}-${n}`, no: `${m}.${n}`, text: typeof sart === 'string' ? sart : sart.text };
+        if (sart.secenekler) it.secenekler = [...sart.secenekler];
+        return it;
+      })
     };
   });
 }
@@ -112,7 +117,7 @@ function setLists(ids) {
 const TR_MAP = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u' };
 const norm = s => Array.from(String(s ?? ''), ch => { const l = ch.toLocaleLowerCase('tr'); return l.length === 1 ? (TR_MAP[l] || l) : ch.toLowerCase(); }).join('');
 const queryWords = () => norm(query).split(/\s+/).filter(Boolean);
-const matchesQuery = it => { const w = queryWords(); if (!w.length) return true; const h = norm(`${it.no} ${it.text}`); return w.every(x => h.includes(x)); };
+const matchesQuery = it => { const w = queryWords(); if (!w.length) return true; const h = norm(`${it.no} ${it.text} ${(it.secenekler || []).join(' ')}`); return w.every(x => h.includes(x)); };
 function highlight(text) {
   const w = queryWords(); if (!w.length) return esc(text);
   const n = norm(text), mark = new Array(text.length).fill(false);
@@ -282,6 +287,8 @@ function itemHTML(it) {
   const showNote = !!a.note || needWhy || openNotes.has(it.id);
   return `<article class="item ${st ? 'st-' + st : ''}" data-id="${it.id}">
     <div class="item-head"><span class="no">${highlight(it.no)}</span><p>${highlight(it.text)}</p></div>
+    ${it.secenekler ? `<div class="opts">${it.secenekler.map((o, i) => `<label class="opt ${a.secim?.includes(i) ? 'on' : ''}"><input type="checkbox" data-opt="${i}" ${a.secim?.includes(i) ? 'checked' : ''}><span class="on-no">${i + 1})</span><span>${highlight(o)}</span></label>`).join('')}
+      <div class="opt-sum">${a.secim?.length ? `${a.secim.length} nitelik işaretlendi` : 'Henüz nitelik işaretlenmedi (en az biri gerekli)'}</div></div>` : ''}
     <div class="seg">${ORDER.map(k => `<button type="button" class="sbtn s-${k} ${st === k ? 'on' : ''}" data-status="${k}">${STATUS[k].label}</button>`).join('')}</div>
     <div class="note" ${showNote ? '' : 'hidden'}>
       <textarea data-note rows="2" placeholder="${st === 'saglamaz' ? 'Sağlamama gerekçesi / tespit…' : st === 'diger' ? 'Açıklama…' : 'Not…'}">${esc(a.note)}</textarea>
@@ -399,6 +406,7 @@ function setQuery(v) {
   query = v;
   $('#qClear').hidden = !v;
   for (const it of allItems(cur)) {
+    if (it.secenekler) { rerenderItem(it.id); continue; }
     const el = $(`.item[data-id="${it.id}"] .item-head`);
     if (el) el.innerHTML = `<span class="no">${highlight(it.no)}</span><p>${highlight(it.text)}</p>`;
   }
@@ -457,6 +465,22 @@ function openLightbox(pid) {
   }
 }
 
+// Fotoğrafı telefona kaydet: paylaşım menüsü varsa (iOS/Android "Resmi kaydet"), yoksa indir
+async function savePhoto(p) {
+  const it = allItems(cur).find(i => i.id === p.itemId);
+  const name = `foto-${slug(cur.tesis.ad)}-md${(it?.no || '').replace(/[^0-9a-zA-Z.]/g, '')}-${new Date(p.created).toISOString().slice(0, 10)}.jpg`;
+  const blob = await (await fetch(p.data)).blob();
+  const file = new File([blob], name, { type: 'image/jpeg' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Fotoğraf indirildi.');
+}
+
 /* ---------- Rapor ---------- */
 function viewReport() {
   const s = stats(cur);
@@ -464,7 +488,9 @@ function viewReport() {
   const items = allItems(cur);
   const ans = id => cur.answers[id] || {};
   const tag = st => `<span class="tag ${st || 'bos'}">${st ? STATUS[st].label : 'Değerlendirilmedi'}</span>`;
-  const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${curPhotos[id].map(p => `<img src="${p.data}" alt="">`).join('')}</div>` : '';
+  // Fotoğraflar raporda tam genişlikte; dokununca büyük açılır, oradan kaydedilebilir
+  const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${curPhotos[id].map(p => `<img src="${p.data}" data-pid="${p.id}" alt="Madde fotoğrafı">`).join('')}</div>` : '';
+  const optsHTML = i => i.secenekler ? `<ul class="ropts">${i.secenekler.map((o, k) => `<li class="${ans(i.id).secim?.includes(k) ? 'on' : ''}">${ans(i.id).secim?.includes(k) ? '☑' : '☐'} ${k + 1}) ${esc(o)}</li>`).join('')}</ul>` : '';
   const pct = n => s.total ? '%' + Math.round(n / s.total * 100) : '';
   const degerlendirilen = s.saglar + s.saglamaz;
   const uyum = degerlendirilen ? Math.round(s.saglar / degerlendirilen * 100) : null;
@@ -472,7 +498,7 @@ function viewReport() {
   const findings = (st) => items.filter(i => ans(i.id).status === st).map(i => `
     <div class="finding ${st}">
       <b>${noLabel(i.no)}</b> ${tag(st)}
-      <div class="q">${esc(i.text)}</div>
+      <div class="q">${esc(i.text)}${optsHTML(i)}</div>
       <div class="why ${ans(i.id).note?.trim() ? '' : 'missing'}">${ans(i.id).note?.trim() ? esc(ans(i.id).note) : 'Gerekçe yazılmamış.'}</div>
       ${photosHTML(i.id)}
     </div>`).join('');
@@ -529,7 +555,7 @@ function viewReport() {
       <h3>${esc(secLabel(sec))} – ${esc(sec.baslik)}</h3>
       <table class="all">
         <tr><th>No</th><th>Şart</th><th>Durum</th></tr>
-        ${sec.items.map(i => `<tr><td>${i.no}</td><td>${esc(i.text)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>`).join('')}
+        ${sec.items.map(i => `<tr><td>${i.no}</td><td>${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>`).join('')}
       </table>`).join('')).join('')}
 
     ${otherPhotos.length ? `<h2>${s.diger ? 6 : 5}. Diğer fotoğraflar</h2>
@@ -606,7 +632,7 @@ document.addEventListener('click', async e => {
     $('textarea', rerenderItem(item.dataset.id))?.focus();
     return;
   }
-  if (t.matches('.thumbs img')) return openLightbox(t.dataset.pid);
+  if (t.matches('.thumbs img, .rphotos img')) return openLightbox(t.dataset.pid);
   const tb = t.closest('[data-tab]');
   if (tb && cur) {
     tab = tb.dataset.tab; cur.aktifListe = tab; scheduleSave();
@@ -644,11 +670,13 @@ document.addEventListener('click', async e => {
   if (sh) { sh.parentElement.classList.toggle('closed'); return; }
 
   const lb = t.closest('[data-lb]');
+  if (lb?.dataset.lb === 'save') { if (lbPhoto) savePhoto(lbPhoto); return; }
   if (lb || t.id === 'lightbox') {
     if (lb?.dataset.lb === 'del' && lbPhoto && confirm('Bu fotoğraf silinsin mi?')) {
       await DB.del('photos', lbPhoto.id);
       curPhotos[lbPhoto.itemId] = curPhotos[lbPhoto.itemId].filter(p => p.id !== lbPhoto.id);
-      rerenderItem(lbPhoto.itemId);
+      if (location.hash.endsWith('/rapor')) { const y = window.scrollY; viewReport(); window.scrollTo(0, y); }
+      else rerenderItem(lbPhoto.itemId);
     }
     $('#lightbox').hidden = true; lbPhoto = null;
     return;
@@ -683,6 +711,17 @@ document.addEventListener('change', e => {
   if (t.matches('[data-photo]') && t.files.length) {
     const id = t.closest('.item').dataset.id;
     addPhotos(id, Array.from(t.files));
+  } else if (t.matches('[data-opt]')) {
+    const id = t.closest('.item').dataset.id, i = +t.dataset.opt;
+    const a = cur.answers[id] ||= {};
+    const set = new Set(a.secim || []);
+    t.checked ? set.add(i) : set.delete(i);
+    a.secim = [...set].sort((x, y) => x - y);
+    if (!a.secim.length) delete a.secim;
+    // En az bir nitelik işaretlenince madde kendiliğinden "Sağlıyor" olur (elle değiştirilebilir)
+    if (a.secim && !a.status) a.status = 'saglar';
+    if (!a.status && !a.note && !a.secim) delete cur.answers[id];
+    scheduleSave(); updateProgress(); rerenderItem(id);
   } else if (t.id === 'importFile' && t.files[0]) importFile(t.files[0]);
 });
 
