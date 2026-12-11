@@ -114,6 +114,18 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .lvl-bar{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-left:5px solid var(--brand);border-radius:var(--r);padding:10px 12px;margin:4px 0 6px}
 .lvl-bar label{font-weight:600;font-size:14px;flex:1}
 .lvl-bar select{font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fff}
+.kalemler{margin-top:10px;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.kl{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;border-bottom:1px solid var(--line);font-size:14px}
+.kl .kn{flex:1}
+.kl.k-var{background:var(--ok-bg)}
+.kl.k-yok{background:var(--no-bg)}
+.kb{display:flex;gap:4px;flex:none}
+.kb button{border:1px solid var(--line);background:#fff;border-radius:7px;padding:6px 10px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;min-width:46px}
+.kb button[data-v="var"].on{background:var(--ok);border-color:var(--ok);color:#fff}
+.kb button[data-v="yok"].on{background:var(--no);border-color:var(--no);color:#fff}
+.kl-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;font-size:12px;color:var(--muted);background:#fafbfc}
+.rkalem li.var{color:var(--ok);font-weight:400}
+.rkalem li.yok{color:var(--no);font-weight:700}
 .warn{font-size:12px;color:var(--no);margin-top:4px}
 .tools{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .tbtn{font-size:13px;border:1px dashed #c9d0da;background:#fafbfc;border-radius:8px;padding:6px 10px;cursor:pointer;color:var(--muted)}
