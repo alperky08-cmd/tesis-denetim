@@ -95,7 +95,7 @@ function setLists(ids) {
   const have = inspLists(cur);
   const removed = have.filter(l => !ids.includes(l) && CHECKLISTS.some(c => c.id === l));
   const used = removed.filter(l => listSections(cur, l).some(s => s.items.some(i => cur.answers[i.id] || curPhotos[i.id]?.length)));
-  if (used.length && !confirm(`“${used.map(l => listInfo(l).ad).join('”, “')}” listesinde işaretleme yapılmış. Liste bu denetimden çıkarılsın mı?\n(İşaretlemeler silinmez; listeyi yeniden eklerseniz geri gelir.)`)) return false;
+  if (used.length && !confirm(`“${used.map(l => listInfo(l).ad).join('”, “')}” sekmesinde işaretleme, not veya fotoğraf var. Sekme kapatılsın mı?\n\nVeriler silinmez; sekmeyi yeniden açarsanız hepsi geri gelir. Kapalı sekmeler rapora girmez.`)) return false;
   for (const s of cur.sections) s.liste = secListOf(cur, s);
   const keepUnknown = have.filter(l => !CHECKLISTS.some(c => c.id === l));
   cur.sections = [
@@ -218,10 +218,10 @@ function viewInfo(insp) {
   const isNew = !insp;
   setHeader(isNew ? 'Yeni denetim' : 'Tesis bilgileri', isNew ? '#/' : `#/d/${insp.id}`);
   const opt = (arr, v) => arr.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
-  const inc = insp ? inspLists(insp) : CHECKLISTS.map(c => c.id);
+  const inc = insp ? inspLists(insp) : [CHECKLISTS[0].id];
   $('#app').innerHTML = `
   <form class="card form" id="infoForm" autocomplete="off">
-    ${CHECKLISTS.length > 1 ? `<label>Kontrol listeleri <span class="muted small">(her biri ayrı sekmede açılır)</span></label>
+    ${CHECKLISTS.length > 1 ? `<label>Kontrol listeleri <span class="muted small">(her biri ayrı sekmede açılır; sonradan sekmelerden de açıp kapatabilirsiniz)</span></label>
       <div class="checks">${CHECKLISTS.map(c => `<label class="ck"><input type="checkbox" name="liste" value="${c.id}" ${inc.includes(c.id) ? 'checked' : ''}><span>${esc(c.ad)}</span></label>`).join('')}</div>` : ''}
     <label>Tesis adı <span class="req">*</span></label>
     <input name="ad" required value="${esc(t.ad)}">
@@ -299,10 +299,17 @@ function itemHTML(it) {
 function viewChecklist() {
   const lists = inspLists(cur);
   if (!lists.includes(tab)) tab = lists.includes(cur.aktifListe) ? cur.aktifListe : lists[0];
-  const tabIds = [...lists.filter(l => !CHECKLISTS.some(c => c.id === l)), ...CHECKLISTS.map(c => c.id)];
-  const tabsHTML = tabIds.length < 2 ? '' : `<div class="tabs" role="tablist">${tabIds.map(id => lists.includes(id)
-    ? `<button type="button" class="tab" role="tab" data-tab="${id}" title="${esc(listInfo(id).ad)}"><span class="tn">${esc(listShort(id))}</span><span class="tc" data-tc="${id}"></span></button>`
-    : `<button type="button" class="tab add" data-addlist="${id}" title="${esc(listInfo(id).ad)} listesini bu denetime ekle"><span class="tn">+ ${esc(listShort(id))}</span><span class="tc">Listeyi ekle</span></button>`).join('')}</div>`;
+  // Açık sekmeler (her birinde kapatma düğmesi) + kapalı listeleri açmak için "Sekme ekle"
+  const closed = CHECKLISTS.filter(c => !lists.includes(c.id));
+  const canClose = lists.length > 1;
+  const tabsHTML = lists.length + closed.length < 2 ? '' : `<div class="tabs" role="tablist">${lists.map(id => `
+    <div class="tab" data-tabw="${id}">
+      <button type="button" class="tab-main" role="tab" data-tab="${id}" title="${esc(listInfo(id).ad)}"><span class="tn">${esc(listShort(id))}</span><span class="tc" data-tc="${id}"></span></button>
+      ${canClose ? `<button type="button" class="tab-x" data-close="${id}" aria-label="${esc(listShort(id))} sekmesini kapat" title="Sekmeyi kapat">×</button>` : ''}
+    </div>`).join('')}
+    ${closed.length ? `<button type="button" class="tab add" data-addmenu aria-expanded="false"><span class="tn">+ Sekme ekle</span><span class="tc">${closed.length} liste</span></button>` : ''}
+  </div>
+  ${closed.length ? `<div class="addmenu" id="addMenu" hidden>${closed.map(c => `<button type="button" data-addlist="${c.id}"><b>+ ${esc(c.kisaAd || c.ad)}</b><span>${esc(c.ad)}</span></button>`).join('')}</div>` : ''}`;
   setHeader(cur.tesis.ad, '#/',
     `<a class="hbtn" href="#/d/${cur.id}/bilgi">Bilgiler</a><a class="hbtn" href="#/d/${cur.id}/rapor">Rapor</a>`,
     `<div class="prog-wrap">
@@ -322,7 +329,8 @@ function viewChecklist() {
 }
 
 function renderTab() {
-  $$('.tab[data-tab]').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  $$('.tab[data-tabw]').forEach(w => { const on = w.dataset.tabw === tab; w.classList.toggle('on', on); $('.tab-main', w).setAttribute('aria-selected', on); });
+  $('.tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   $('#app').innerHTML = listSections(cur, tab).map(s => `
     <section class="sec" data-sec="${esc(secKey(s))}">
       <h2 class="sec-h"><span class="t">${esc(secLabel(s))} – ${esc(s.baslik)}</span><span class="c"></span></h2>
@@ -605,14 +613,28 @@ document.addEventListener('click', async e => {
     renderTab(); window.scrollTo(0, 0);
     return;
   }
+  const xb = t.closest('[data-close]');
+  if (xb && cur) {
+    const id = xb.dataset.close, lists = inspLists(cur);
+    if (lists.length < 2) return;
+    if (!setLists(lists.filter(l => l !== id))) return;
+    if (tab === id) tab = null;
+    await saveNow(); viewChecklist();
+    toast(`“${listShort(id)}” sekmesi kapatıldı. “+ Sekme ekle” ile yeniden açabilirsiniz.`, 3200);
+    return;
+  }
+  if (t.closest('[data-addmenu]')) {
+    const m = $('#addMenu'); m.hidden = !m.hidden;
+    t.closest('[data-addmenu]').setAttribute('aria-expanded', !m.hidden);
+    return;
+  }
   const al = t.closest('[data-addlist]');
   if (al && cur) {
     const id = al.dataset.addlist;
-    if (!confirm(`“${listInfo(id).ad}” listesi bu denetime eklensin mi?`)) return;
     setLists([...inspLists(cur), id]);
     tab = id; cur.aktifListe = id;
     await saveNow(); viewChecklist(); window.scrollTo(0, 0);
-    toast('Liste eklendi.');
+    toast(`“${listShort(id)}” sekmesi açıldı.`);
     return;
   }
   const ch = t.closest('[data-filter]');
