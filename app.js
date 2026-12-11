@@ -62,7 +62,49 @@ let cur = null;          // açık denetim
 let curPhotos = {};      // maddeId -> [{id,data}]
 let filter = 'all';
 let query = '';          // soru arama metni
+let tab = null;          // açık sekme (kontrol listesi id'si)
 const openNotes = new Set();
+
+/* ---------- Kontrol listeleri (ana başlıklar / sekmeler) ---------- */
+// Eski kayıtlarda bölümlerde "liste" alanı yoktur; o bölümler denetimin ilk listesine aittir.
+const secListOf = (insp, s) => s.liste || insp.checklistId || CHECKLISTS[0].id;
+const secKey = s => s.kod ?? String(s.madde);
+const secLabel = s => s.etiket || `Madde ${s.madde}`;
+const noLabel = no => /^T/.test(no) ? `Tebliğ Md. ${no.slice(1)}` : `Madde ${no}`;
+const listInfo = id => CHECKLISTS.find(c => c.id === id) || { id, ad: id, kisaAd: id };
+const listShort = id => { const c = listInfo(id); return c.kisaAd || c.ad; };
+function inspLists(insp) {
+  const out = [];
+  for (const s of insp.sections) { const l = secListOf(insp, s); if (!out.includes(l)) out.push(l); }
+  return out;
+}
+const listSections = (insp, id) => insp.sections.filter(s => secListOf(insp, s) === id);
+// Şablondan denetime anlık kopya: mevzuat listesi sonradan değişse de eski denetimler bozulmaz.
+function buildSections(tpl) {
+  const cnt = {};
+  return tpl.bolumler.map(b => {
+    const m = String(b.madde);
+    return {
+      liste: tpl.id, madde: b.madde, kod: b.kod ?? m, ...(b.etiket ? { etiket: b.etiket } : {}), baslik: b.baslik,
+      items: b.sartlar.map(text => { const n = cnt[m] = (cnt[m] || 0) + 1; return { id: `${tpl.idOnek || ''}${m}-${n}`, no: `${m}.${n}`, text }; })
+    };
+  });
+}
+// Denetimdeki listeleri değiştirir. Çıkarılan listenin işaretlemeleri silinmez; liste yeniden eklenirse geri gelir.
+function setLists(ids) {
+  const have = inspLists(cur);
+  const removed = have.filter(l => !ids.includes(l) && CHECKLISTS.some(c => c.id === l));
+  const used = removed.filter(l => listSections(cur, l).some(s => s.items.some(i => cur.answers[i.id] || curPhotos[i.id]?.length)));
+  if (used.length && !confirm(`“${used.map(l => listInfo(l).ad).join('”, “')}” listesinde işaretleme yapılmış. Liste bu denetimden çıkarılsın mı?\n(İşaretlemeler silinmez; listeyi yeniden eklerseniz geri gelir.)`)) return false;
+  for (const s of cur.sections) s.liste = secListOf(cur, s);
+  const keepUnknown = have.filter(l => !CHECKLISTS.some(c => c.id === l));
+  cur.sections = [
+    ...keepUnknown.flatMap(l => listSections(cur, l)),
+    ...CHECKLISTS.filter(c => ids.includes(c.id)).flatMap(c => have.includes(c.id) ? listSections(cur, c.id) : buildSections(c))
+  ];
+  cur.checklistAd = inspLists(cur).map(l => listInfo(l).ad).join(' + ');
+  return true;
+}
 
 /* ---------- Arama ---------- */
 // Büyük/küçük harf ve Türkçe karakter farkını yok sayar (ör. "saglik" → "sağlık").
@@ -129,7 +171,7 @@ async function route() {
   if (p[0] === 'd' && p[1]) {
     const insp = await DB.get('inspections', p[1]);
     if (!insp) { location.hash = '#/'; return; }
-    if (!cur || cur.id !== insp.id) { openNotes.clear(); filter = 'all'; query = ''; await loadPhotos(insp.id); }
+    if (!cur || cur.id !== insp.id) { openNotes.clear(); filter = 'all'; query = ''; tab = null; await loadPhotos(insp.id); }
     cur = insp;
     if (p[2] === 'bilgi') return viewInfo(cur);
     if (p[2] === 'rapor') return viewReport();
@@ -176,10 +218,11 @@ function viewInfo(insp) {
   const isNew = !insp;
   setHeader(isNew ? 'Yeni denetim' : 'Tesis bilgileri', isNew ? '#/' : `#/d/${insp.id}`);
   const opt = (arr, v) => arr.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  const inc = insp ? inspLists(insp) : CHECKLISTS.map(c => c.id);
   $('#app').innerHTML = `
   <form class="card form" id="infoForm" autocomplete="off">
-    ${isNew && CHECKLISTS.length > 1 ? `<label>Kontrol listesi</label>
-      <select name="checklist">${CHECKLISTS.map(c => `<option value="${c.id}">${esc(c.ad)}</option>`).join('')}</select>` : ''}
+    ${CHECKLISTS.length > 1 ? `<label>Kontrol listeleri <span class="muted small">(her biri ayrı sekmede açılır)</span></label>
+      <div class="checks">${CHECKLISTS.map(c => `<label class="ck"><input type="checkbox" name="liste" value="${c.id}" ${inc.includes(c.id) ? 'checked' : ''}><span>${esc(c.ad)}</span></label>`).join('')}</div>` : ''}
     <label>Tesis adı <span class="req">*</span></label>
     <input name="ad" required value="${esc(t.ad)}">
     <div class="two">
@@ -211,22 +254,20 @@ function viewInfo(insp) {
 }
 
 async function submitInfo(form) {
-  const f = Object.fromEntries(new FormData(form));
+  const fd = new FormData(form), f = Object.fromEntries(fd);
+  const lists = CHECKLISTS.length > 1 ? fd.getAll('liste') : [CHECKLISTS[0].id];
+  if (!lists.length) { toast('En az bir kontrol listesi seçin.'); return; }
   const tesis = { ad: f.ad.trim(), tur: f.tur, sinif: f.sinif, belgeTuru: f.belgeTuru, belgeNo: f.belgeNo, oda: f.oda, yatak: f.yatak, il: f.il, ilce: f.ilce, adres: f.adres, yetkili: f.yetkili };
   if (!cur) {
-    const tpl = CHECKLISTS.find(c => c.id === f.checklist) || CHECKLISTS[0];
+    const tpls = CHECKLISTS.filter(c => lists.includes(c.id));
     cur = {
       id: uid(), created: Date.now(), updated: Date.now(),
-      checklistId: tpl.id, checklistAd: tpl.ad,
-      // Şablonun anlık kopyası: mevzuat listesi sonradan değişse de eski denetimler bozulmaz.
-      sections: tpl.bolumler.map(b => ({
-        madde: b.madde, baslik: b.baslik,
-        items: b.sartlar.map((text, i) => ({ id: `${b.madde}-${i + 1}`, no: `${b.madde}.${i + 1}`, text }))
-      })),
+      checklistId: tpls[0].id, checklistAd: tpls.map(c => c.ad).join(' + '),
+      sections: tpls.flatMap(buildSections),
       answers: {}, genel: ''
     };
-    curPhotos = {}; openNotes.clear(); filter = 'all'; query = '';
-  }
+    curPhotos = {}; openNotes.clear(); filter = 'all'; query = ''; tab = null;
+  } else if (CHECKLISTS.length > 1 && !setLists(lists)) return;
   Object.assign(cur, { tesis, tarih: f.tarih, neden: f.neden, denetciler: f.denetciler });
   await saveNow();
   location.hash = `#/d/${cur.id}`;
@@ -256,6 +297,12 @@ function itemHTML(it) {
 }
 
 function viewChecklist() {
+  const lists = inspLists(cur);
+  if (!lists.includes(tab)) tab = lists.includes(cur.aktifListe) ? cur.aktifListe : lists[0];
+  const tabIds = [...lists.filter(l => !CHECKLISTS.some(c => c.id === l)), ...CHECKLISTS.map(c => c.id)];
+  const tabsHTML = tabIds.length < 2 ? '' : `<div class="tabs" role="tablist">${tabIds.map(id => lists.includes(id)
+    ? `<button type="button" class="tab" role="tab" data-tab="${id}" title="${esc(listInfo(id).ad)}"><span class="tn">${esc(listShort(id))}</span><span class="tc" data-tc="${id}"></span></button>`
+    : `<button type="button" class="tab add" data-addlist="${id}" title="${esc(listInfo(id).ad)} listesini bu denetime ekle"><span class="tn">+ ${esc(listShort(id))}</span><span class="tc">Listeyi ekle</span></button>`).join('')}</div>`;
   setHeader(cur.tesis.ad, '#/',
     `<a class="hbtn" href="#/d/${cur.id}/bilgi">Bilgiler</a><a class="hbtn" href="#/d/${cur.id}/rapor">Rapor</a>`,
     `<div class="prog-wrap">
@@ -269,10 +316,16 @@ function viewChecklist() {
          ${[['all', 'Tümü'], ['bos', 'Cevaplanmamış'], ['saglamaz', 'Sağlamıyor'], ['diger', 'Diğer'], ['saglar', 'Sağlıyor'], ['aranmaz', 'Aranmaz']]
            .map(([k, l]) => `<button type="button" class="chip ${filter === k ? 'on' : ''}" data-filter="${k}">${l}</button>`).join('')}
        </div>
+       ${tabsHTML}
      </div>`);
-  $('#app').innerHTML = cur.sections.map(s => `
-    <section class="sec" data-madde="${s.madde}">
-      <h2 class="sec-h"><span class="t">Madde ${s.madde} – ${esc(s.baslik)}</span><span class="c"></span></h2>
+  renderTab();
+}
+
+function renderTab() {
+  $$('.tab[data-tab]').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  $('#app').innerHTML = listSections(cur, tab).map(s => `
+    <section class="sec" data-sec="${esc(secKey(s))}">
+      <h2 class="sec-h"><span class="t">${esc(secLabel(s))} – ${esc(s.baslik)}</span><span class="c"></span></h2>
       <div class="sec-body">${s.items.map(itemHTML).join('')}</div>
     </section>`).join('') + `
     <div class="empty" id="noMatch" hidden></div>
@@ -288,8 +341,20 @@ function updateProgress() {
   $('#progTxt').textContent = `${s.done} / ${s.total} madde değerlendirildi`;
   if (!query.trim()) $('#progSum').textContent = `✓${s.saglar}  ✗${s.saglamaz}  –${s.aranmaz}  ?${s.diger}`;
   for (const sec of cur.sections) {
-    const el = $(`.sec[data-madde="${sec.madde}"] .c`);
+    const el = $(`.sec[data-sec="${secKey(sec)}"] .c`);
     if (el) el.textContent = `${sec.items.filter(i => cur.answers[i.id]?.status).length}/${sec.items.length}`;
+  }
+  updateTabCounts();
+}
+
+const passesFilter = it => { const st = cur.answers[it.id]?.status; return filter === 'all' || (filter === 'bos' ? !st : st === filter); };
+const tabMatches = id => listSections(cur, id).reduce((n, s) => n + s.items.filter(i => passesFilter(i) && matchesQuery(i)).length, 0);
+// Sekme rozetleri: arama/filtre varken uyan madde sayısı, yoksa değerlendirilen/toplam
+function updateTabCounts() {
+  const searching = query.trim() || filter !== 'all';
+  for (const el of $$('[data-tc]')) {
+    const id = el.dataset.tc, items = listSections(cur, id).flatMap(s => s.items);
+    el.textContent = searching ? `${tabMatches(id)} madde` : `${items.filter(i => cur.answers[i.id]?.status).length}/${items.length}`;
   }
 }
 
@@ -309,10 +374,17 @@ function applyFilter() {
     // Arama yapılırken kapalı bölümler de açılır, böylece bulunan sorular görünür.
     if (query.trim() && vis) sec.classList.remove('closed');
   }
+  const others = inspLists(cur).filter(l => l !== tab).map(l => [l, tabMatches(l)]).filter(([, n]) => n);
   const nm = $('#noMatch');
-  if (nm) { nm.hidden = any; nm.textContent = query.trim() ? `“${query.trim()}” için uyan madde bulunamadı.` : 'Bu filtreye uyan madde yok.'; }
+  if (nm) {
+    nm.hidden = any;
+    nm.innerHTML = (query.trim() ? `“${esc(query.trim())}” için bu sekmede uyan madde bulunamadı.` : 'Bu sekmede filtreye uyan madde yok.') +
+      others.map(([l, n]) => `<br><button type="button" class="btn sm" data-tab="${l}" style="margin-top:10px">“${esc(listShort(l))}” sekmesinde ${n} madde var</button>`).join('');
+  }
   const sum = $('#progSum');
-  if (sum && query.trim()) sum.textContent = `${found} madde bulundu`;
+  const otherN = others.reduce((a, [, n]) => a + n, 0);
+  if (sum && query.trim()) sum.textContent = `${found} madde bulundu` + (otherN ? ` (diğer sekmede ${otherN})` : '');
+  updateTabCounts();
 }
 
 function setQuery(v) {
@@ -391,7 +463,7 @@ function viewReport() {
 
   const findings = (st) => items.filter(i => ans(i.id).status === st).map(i => `
     <div class="finding ${st}">
-      <b>Madde ${i.no}</b> ${tag(st)}
+      <b>${noLabel(i.no)}</b> ${tag(st)}
       <div class="q">${esc(i.text)}</div>
       <div class="why ${ans(i.id).note?.trim() ? '' : 'missing'}">${ans(i.id).note?.trim() ? esc(ans(i.id).note) : 'Gerekçe yazılmamış.'}</div>
       ${photosHTML(i.id)}
@@ -401,6 +473,10 @@ function viewReport() {
   const denetciler = (cur.denetciler || '').split('\n').map(x => x.trim()).filter(Boolean);
   const eksikGerekce = items.filter(i => ['saglamaz', 'diger'].includes(ans(i.id).status) && !ans(i.id).note?.trim()).length;
 
+  const lists = inspLists(cur);
+  const multi = lists.length > 1;
+  const listStats = l => { const c = { saglar: 0, saglamaz: 0, aranmaz: 0, diger: 0, bos: 0, total: 0 };
+    for (const i of listSections(cur, l).flatMap(x => x.items)) { c.total++; const st = ans(i.id).status; st ? c[st]++ : c.bos++; } return c; };
   setHeader('Denetim raporu', `#/d/${cur.id}`);
   $('#app').innerHTML = `
   <div class="rep-actions noprint">
@@ -412,7 +488,7 @@ function viewReport() {
     ${s.bos ? `${s.bos} madde henüz değerlendirilmedi. ` : ''}${eksikGerekce ? `${eksikGerekce} “Sağlamıyor/Diğer” maddesinde gerekçe eksik.` : ''}</div>` : ''}
   <div class="report">
     <h1>TURİZM TESİSİ DENETİM RAPORU</h1>
-    <div class="sub">${esc(cur.checklistAd)}</div>
+    <div class="sub">${esc(lists.map(l => listInfo(l).ad).join(' • '))}</div>
 
     <h2>1. Tesis ve denetim bilgileri</h2>
     <table class="kv">
@@ -429,6 +505,10 @@ function viewReport() {
       ${s.bos ? `<tr><td>${tag()}</td><td>${s.bos}</td><td>${pct(s.bos)}</td></tr>` : ''}
       <tr><th>Toplam</th><th>${s.total}</th><th></th></tr>
     </table>
+    ${multi ? `<table class="lsum" style="margin-top:10px">
+      <tr><th>Ana başlık</th><th>Sağlıyor</th><th>Sağlamıyor</th><th>Aranmaz</th><th>Diğer</th><th>Değ. edilmedi</th></tr>
+      ${lists.map(l => { const c = listStats(l); return `<tr><td>${esc(listInfo(l).ad)}</td><td>${c.saglar}</td><td>${c.saglamaz}</td><td>${c.aranmaz}</td><td>${c.diger}</td><td>${c.bos}</td></tr>`; }).join('')}
+    </table>` : ''}
     ${uyum !== null ? `<p>Aranan şartlar içinde uygunluk oranı: <b>%${uyum}</b> (${s.saglar} / ${degerlendirilen}; “Aranmaz” ve “Diğer” hariç).</p>` : ''}
 
     <h2>3. Sağlanmayan şartlar ve gerekçeleri</h2>
@@ -437,15 +517,15 @@ function viewReport() {
     ${s.diger ? `<h2>4. “Diğer” olarak değerlendirilen maddeler</h2>${findings('diger')}` : ''}
 
     <h2>${s.diger ? 5 : 4}. Madde madde değerlendirme</h2>
-    ${cur.sections.map(sec => `
-      <h3>Madde ${sec.madde} – ${esc(sec.baslik)}</h3>
+    ${lists.map(l => (multi ? `<div class="lh">${esc(listInfo(l).ad)}</div>` : '') + listSections(cur, l).map(sec => `
+      <h3>${esc(secLabel(sec))} – ${esc(sec.baslik)}</h3>
       <table class="all">
         <tr><th>No</th><th>Şart</th><th>Durum</th></tr>
         ${sec.items.map(i => `<tr><td>${i.no}</td><td>${esc(i.text)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>`).join('')}
-      </table>`).join('')}
+      </table>`).join('')).join('')}
 
     ${otherPhotos.length ? `<h2>${s.diger ? 6 : 5}. Diğer fotoğraflar</h2>
-      ${otherPhotos.map(i => `<div style="break-inside:avoid"><b>Madde ${i.no}</b> ${tag(ans(i.id).status)}${photosHTML(i.id)}</div>`).join('<br>')}` : ''}
+      ${otherPhotos.map(i => `<div style="break-inside:avoid"><b>${noLabel(i.no)}</b> ${tag(ans(i.id).status)}${photosHTML(i.id)}</div>`).join('<br>')}` : ''}
 
     <h2>Genel değerlendirme ve sonuç</h2>
     <div class="gd-edit noprint"><textarea id="genel" placeholder="Denetim sonucuna ilişkin genel değerlendirmenizi yazın…">${esc(cur.genel)}</textarea></div>
@@ -519,6 +599,22 @@ document.addEventListener('click', async e => {
     return;
   }
   if (t.matches('.thumbs img')) return openLightbox(t.dataset.pid);
+  const tb = t.closest('[data-tab]');
+  if (tb && cur) {
+    tab = tb.dataset.tab; cur.aktifListe = tab; scheduleSave();
+    renderTab(); window.scrollTo(0, 0);
+    return;
+  }
+  const al = t.closest('[data-addlist]');
+  if (al && cur) {
+    const id = al.dataset.addlist;
+    if (!confirm(`“${listInfo(id).ad}” listesi bu denetime eklensin mi?`)) return;
+    setLists([...inspLists(cur), id]);
+    tab = id; cur.aktifListe = id;
+    await saveNow(); viewChecklist(); window.scrollTo(0, 0);
+    toast('Liste eklendi.');
+    return;
+  }
   const ch = t.closest('[data-filter]');
   if (ch) { filter = ch.dataset.filter; applyFilter(); window.scrollTo(0, 0); return; }
   if (t.closest('#qClear')) { $('#q').value = ''; setQuery(''); $('#q').focus(); return; }
