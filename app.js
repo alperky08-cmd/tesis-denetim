@@ -70,7 +70,7 @@ const openNotes = new Set();
 const secListOf = (insp, s) => s.liste || insp.checklistId || CHECKLISTS[0].id;
 const secKey = s => s.kod ?? String(s.madde);
 const secLabel = s => s.etiket || `Madde ${s.madde}`;
-const noLabel = no => /^T/.test(no) ? `Tebliğ Md. ${no.slice(1)}` : `Madde ${no}`;
+const noLabel = no => /^T/.test(no) ? `Tebliğ Md. ${no.slice(1)}` : /^E\./.test(no) ? `Evrak ${no.slice(2)}` : `Madde ${no}`;
 const listInfo = id => CHECKLISTS.find(c => c.id === id) || { id, ad: id, kisaAd: id };
 const listShort = id => { const c = listInfo(id); return c.kisaAd || c.ad; };
 function inspLists(insp) {
