@@ -8,8 +8,6 @@ const STATUS = {
   diger:    { label: 'Diğer' }
 };
 const ORDER = ['saglar', 'saglamaz', 'aranmaz', 'diger'];
-const TESIS_TURLERI = ['Otel', 'Butik otel', 'Apart otel', 'Tatil köyü', 'Pansiyon', 'Kamping', 'Termal tesis',
-  'Lokanta / Gastronomi tesisi', 'Eğlence yeri', 'Marina', 'Diğer'];
 
 /* ---------- Yardımcılar ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -259,7 +257,6 @@ function viewInfo(insp) {
   const t = insp?.tesis || {};
   const isNew = !insp;
   setHeader(isNew ? 'Yeni denetim' : 'Tesis bilgileri', isNew ? '#/' : `#/d/${insp.id}`);
-  const opt = (arr, v) => arr.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const inc = insp ? inspLists(insp) : [CHECKLISTS[0].id];
   $('#app').innerHTML = `
   <form class="card form" id="infoForm" autocomplete="off">
@@ -268,11 +265,11 @@ function viewInfo(insp) {
     <label>Tesis adı <span class="req">*</span></label>
     <input name="ad" required value="${esc(t.ad)}">
     <div class="two">
-      <div><label>Tesis türü</label><select name="tur"><option value=""></option>${opt(TESIS_TURLERI, t.tur)}</select></div>
+      <div><label>Tesis türü</label><input name="tur" placeholder="ör. Otel" value="${esc(t.tur)}"></div>
       <div><label>Sınıfı</label><input name="sinif" placeholder="ör. 5 yıldızlı" value="${esc(t.sinif)}"></div>
     </div>
     <div class="two">
-      <div><label>Belge türü</label><select name="belgeTuru"><option value=""></option>${opt(['Turizm işletmesi belgesi', 'Turizm yatırımı belgesi', 'Diğer'], t.belgeTuru)}</select></div>
+      <div><label>Belge türü</label><input name="belgeTuru" placeholder="ör. Turizm işletmesi belgesi" value="${esc(t.belgeTuru)}"></div>
       <div><label>Belge no / tarihi</label><input name="belgeNo" value="${esc(t.belgeNo)}"></div>
     </div>
     <div class="two">
@@ -285,11 +282,12 @@ function viewInfo(insp) {
     </div>
     <label>Adres</label><textarea name="adres" rows="2">${esc(t.adres)}</textarea>
     <label>İşletme yetkilisi</label><input name="yetkili" value="${esc(t.yetkili)}">
+    <label>İşletme yetkilisi iletişim bilgileri</label><input name="yetkiliIletisim" placeholder="Telefon, e-posta" value="${esc(t.yetkiliIletisim)}">
     <div class="two">
       <div><label>Denetim tarihi</label><input type="date" name="tarih" value="${esc(insp?.tarih || today())}"></div>
-      <div><label>Denetim nedeni</label><select name="neden"><option value=""></option>${opt(['Rutin denetim', 'Şikâyet', 'Belge değişikliği', 'Sınıf tespiti', 'Diğer'], insp?.neden)}</select></div>
+      <div><label>Denetim nedeni</label><input name="neden" placeholder="ör. Rutin denetim" value="${esc(insp?.neden)}"></div>
     </div>
-    <label>Denetim elemanları <span class="muted small">(her satıra bir isim — unvan)</span></label>
+    <label>Diğer açıklamalar</label>
     <textarea name="denetciler" rows="3">${esc(insp?.denetciler)}</textarea>
     <button class="btn primary block" style="margin-top:16px">${isNew ? 'Denetime başla' : 'Kaydet'}</button>
   </form>`;
@@ -299,7 +297,7 @@ async function submitInfo(form) {
   const fd = new FormData(form), f = Object.fromEntries(fd);
   const lists = CHECKLISTS.length > 1 ? fd.getAll('liste') : [CHECKLISTS[0].id];
   if (!lists.length) { toast('En az bir kontrol listesi seçin.'); return; }
-  const tesis = { ad: f.ad.trim(), tur: f.tur, sinif: f.sinif, belgeTuru: f.belgeTuru, belgeNo: f.belgeNo, oda: f.oda, yatak: f.yatak, il: f.il, ilce: f.ilce, adres: f.adres, yetkili: f.yetkili };
+  const tesis = { ad: f.ad.trim(), tur: f.tur, sinif: f.sinif, belgeTuru: f.belgeTuru, belgeNo: f.belgeNo, oda: f.oda, yatak: f.yatak, il: f.il, ilce: f.ilce, adres: f.adres, yetkili: f.yetkili, yetkiliIletisim: f.yetkiliIletisim };
   if (!cur) {
     const tpls = CHECKLISTS.filter(c => lists.includes(c.id));
     cur = {
@@ -717,7 +715,6 @@ function viewReport() {
   const lists = inspLists(cur);
   const multi = lists.length > 1;
   const otherPhotos = items.filter(i => !['saglamaz', 'diger'].includes(ans(i.id).status) && (curPhotos[i.id] || []).length);
-  const denetciler = (cur.denetciler || '').split('\n').map(x => x.trim()).filter(Boolean);
   const eksikGerekce = items.filter(i => ['saglamaz', 'diger'].includes(ans(i.id).status) && !ans(i.id).note?.trim()).length;
   const ilv = ilvAll(cur);
   const ilvNo = ilv.filter(x => x.status === 'saglamaz');
@@ -758,8 +755,8 @@ function viewReport() {
     <table class="kv">
       ${[['Tesis adı', t.ad], ['Türü / Sınıfı', [t.tur, t.sinif].filter(Boolean).join(' – ')], ['Belge', [t.belgeTuru, t.belgeNo].filter(Boolean).join(' – ')],
          ['Kapasite', [t.oda && t.oda + ' oda', t.yatak && t.yatak + ' yatak'].filter(Boolean).join(' / ')], ['İl / İlçe', [t.il, t.ilce].filter(Boolean).join(' / ')],
-         ['Adres', t.adres], ['İşletme yetkilisi', t.yetkili], ['Denetim tarihi', fmtDate(cur.tarih)], ['Denetim nedeni', cur.neden], ['Denetim elemanları', denetciler.join(', ')]]
-        .filter(([, v]) => v).map(([k, v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join('')}
+         ['Adres', t.adres], ['İşletme yetkilisi', t.yetkili], ['Yetkili iletişim bilgileri', t.yetkiliIletisim], ['Denetim tarihi', fmtDate(cur.tarih)], ['Denetim nedeni', cur.neden], ['Diğer açıklamalar', (cur.denetciler || '').trim()]]
+        .filter(([, v]) => v).map(([k, v]) => `<tr><td>${k}</td><td style="white-space:pre-line">${esc(v)}</td></tr>`).join('')}
     </table>
 
     <h2>2. Tespit edilen eksiklikler</h2>
@@ -800,7 +797,7 @@ function viewReport() {
     <div class="gd-print" id="genelPrint" style="display:none">${esc(cur.genel) || '—'}</div>
 
     <div class="sign">
-      ${(denetciler.length ? denetciler : ['Denetim elemanı']).map(d => `<div>${esc(d)}<span>İmza</span></div>`).join('')}
+      <div>Denetim elemanı<span>İmza</span></div>
       ${t.yetkili ? `<div>${esc(t.yetkili)}<span>İşletme yetkilisi – İmza</span></div>` : ''}
     </div>
   </div>`;
