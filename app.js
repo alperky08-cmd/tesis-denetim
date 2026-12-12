@@ -619,6 +619,78 @@ async function savePhoto(p) {
   toast('Fotoğraf indirildi.');
 }
 
+/* ---------- Tutanak: tespit edilen eksiklikler ---------- */
+const ilkBuyuk = x => x ? x[0].toLocaleUpperCase('tr') + x.slice(1) : x;
+const ilkKucuk = x => !x || /^(Bakanlık|Yönetmeli|Tebliğ|Türkiye|[A-ZÇĞİÖŞÜ]{2,})/.test(x) ? x : x[0].toLocaleLowerCase('tr') + x.slice(1);
+const kelimeler = x => x.toLocaleLowerCase('tr').replace(/[^a-zçğıöşü0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2).map(w => w.slice(0, 5));
+const ayniAnlam = (a, b) => { const k = kelimeler(b), w = kelimeler(a); return w.length && w.filter(x => k.includes(x)).length / w.length >= 0.8; };
+const dayanakOf = sec => sec.liste === 'evraklar' ? '' : /^T/.test(String(sec.madde)) ? `Tebliğ Md. ${String(sec.madde).slice(1)}` : `Yönetmelik Md. ${sec.madde}`;
+// Sağlanmayan her madde ve ilave husus için tutanağa hazır cümle.
+// tur: 'kalip' (yalnız şart kalıbı), 'not' (not cümleye çevrildi), 'ham' (not çevrilemedi, olduğu gibi yazıldı), 'elle' (denetçi düzenledi)
+function eksiklikler(insp) {
+  const out = [], T = window.TESPIT || {};
+  const ans = id => insp.answers[id] || {};
+  for (const l of inspLists(insp)) {
+    if (needsLevel(insp, l)) continue;
+    for (const sec of listSections(insp, l)) for (const i of sec.items) {
+      const a = ans(i.id);
+      if (a.status !== 'saglamaz') continue;
+      const kalip = T[i.id] || `“${i.text.replace(/[.\s]+$/, '')}” şartının sağlanmadığı`;
+      const yok = i.kalemler ? i.kalemler.filter((_, x) => (a.kalem || {})[x] === 'yok') : [];
+      const ek = yok.length ? ': ' + yok.map(ilkKucuk).join(', ') : '';
+      const not = (a.note || '').trim();
+      const nc = not && window.notCumle?.(not);
+      let metin, tur = 'kalip';
+      if (!not || (nc && ayniAnlam(nc, kalip))) metin = `${ilkBuyuk(kalip)} tespit edilmiştir${ek}.`;   // not şartı tekrar ediyorsa yalnız kalıp
+      else if (nc) { metin = `${ilkBuyuk(nc)} tespit edilmiş olup ${ilkKucuk(kalip)} belirlenmiştir${ek}.`; tur = 'not'; }
+      else { metin = `${ilkBuyuk(not.replace(/[.\s]+$/, ''))}. Bu kapsamda ${ilkKucuk(kalip)} tespit edilmiştir${ek}.`; tur = 'ham'; }
+      out.push({ key: i.id, oto: metin, tur, dayanak: dayanakOf(sec) });
+    }
+    ilvOf(insp, l).forEach(x => {
+      if (x.status !== 'saglamaz') return;
+      const not = (x.note || '').trim(), bas = (x.baslik || '').trim();
+      const nc = not && window.notCumle?.(not);
+      const metin = nc ? `${ilkBuyuk(nc)} tespit edilmiştir.` : not ? `${ilkBuyuk(not.replace(/[.\s]+$/, ''))}.` : `${ilkBuyuk(bas || 'İlave husus')} hususunda eksiklik tespit edilmiştir.`;
+      out.push({ key: x.id, oto: metin, tur: nc ? 'not' : 'ham', dayanak: '' });
+    });
+  }
+  const el = insp.tutanak || {};
+  return out.map((e, n) => el[e.key]?.trim() ? { ...e, n: n + 1, metin: el[e.key].trim(), tur: 'elle' } : { ...e, n: n + 1, metin: e.oto });
+}
+const tutanakSatir = e => `${e.n}. ${e.metin}${e.dayanak ? ` (${e.dayanak})` : ''}`;
+function tutanakHTML() {
+  const ek = eksiklikler(cur);
+  if (!ek.length) return '<p class="muted">Sağlanmayan şart tespit edilmemiştir.</p>';
+  const kontrol = ek.some(e => e.tur === 'not' || e.tur === 'ham');
+  return `<div class="tt-bar noprint">
+      <button type="button" class="btn sm" data-act="tt-copy">Tutanağa kopyala</button>
+      ${kontrol ? '<span class="muted small">Notlarınızdan kurulan cümleler solda kehribar çizgiyle işaretli. Göz atın, gerekirse “Düzenle” ile değiştirin.</span>' : ''}
+    </div>
+    <ol class="tutanak">${ek.map(e => `<li class="tt-${e.tur}" data-tt="${e.key}">
+      <span class="tt-m">${esc(e.metin)}</span>${e.dayanak ? ` <span class="tt-d">(${esc(e.dayanak)})</span>` : ''}
+      <span class="tt-act noprint"><button type="button" class="tbtn" data-act="tt-ed">✎ Düzenle</button>${e.tur === 'elle' ? '<span class="muted small"> elle düzenlendi</span>' : ''}</span>
+    </li>`).join('')}</ol>`;
+}
+function tutanakDuzenle(li) {
+  const key = li.dataset.tt, e = eksiklikler(cur).find(x => x.key === key); if (!e) return;
+  li.classList.add('tt-edit');
+  li.innerHTML = `<textarea class="tt-ta" rows="4">${esc(e.metin)}</textarea>
+    <div class="tt-btns"><button type="button" class="btn sm primary" data-act="tt-save">Kaydet</button>
+    ${e.tur === 'elle' ? '<button type="button" class="btn sm" data-act="tt-auto">Otomatik cümleye dön</button>' : ''}
+    <button type="button" class="btn sm" data-act="tt-cancel">Vazgeç</button></div>`;
+  const ta = $('textarea', li); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+function tutanakYenile() { const b = $('#tutanak'); if (b) b.innerHTML = tutanakHTML(); }
+async function tutanakKopyala() {
+  const metin = eksiklikler(cur).map(tutanakSatir).join('\n');
+  try { await navigator.clipboard.writeText(metin); }
+  catch {
+    const ta = document.createElement('textarea'); ta.value = metin; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); ta.remove();
+  }
+  toast('Eksiklik listesi kopyalandı. Tutanağa yapıştırabilirsiniz.');
+}
+
 /* ---------- Rapor ---------- */
 function viewReport() {
   const s = stats(cur);
@@ -664,7 +736,7 @@ function viewReport() {
       ${arr.map(x => `<div class="rilv ${x.status || 'bos'}">
         <div class="rilv-h"><b>${x.n}. ${esc(x.baslik?.trim() || 'Başlıksız')}</b> ${tag(x.status)}</div>
         ${x.note?.trim() ? `<div class="why">${esc(x.note)}</div>` : ''}
-        ${x.status === 'saglamaz' ? ((curPhotos[x.id] || []).length ? '<div class="muted small">Fotoğrafları 3. bölümde.</div>' : '') : photosHTML(x.id)}
+        ${x.status === 'saglamaz' ? ((curPhotos[x.id] || []).length ? '<div class="muted small">Fotoğrafları 4. bölümde.</div>' : '') : photosHTML(x.id)}
       </div>`).join('')}` : ''; };
 
   const listStats = l => { const c = { saglar: 0, saglamaz: 0, aranmaz: 0, diger: 0, bos: 0, total: 0 };
@@ -690,7 +762,10 @@ function viewReport() {
         .filter(([, v]) => v).map(([k, v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join('')}
     </table>
 
-    <h2>2. Özet</h2>
+    <h2>2. Tespit edilen eksiklikler</h2>
+    <div id="tutanak">${tutanakHTML()}</div>
+
+    <h2>3. Özet</h2>
     <table class="sum">
       <tr><th>Durum</th><th>Madde</th><th>Oran</th></tr>
       ${ORDER.map(k => `<tr><td>${tag(k)}</td><td>${s[k]}</td><td>${pct(s[k])}</td></tr>`).join('')}
@@ -704,12 +779,12 @@ function viewReport() {
     ${ilv.length ? `<p>İlave hususlar: <b>${ilv.length}</b> (${ilv.filter(x => x.status === 'saglar').length} sağlıyor, <b style="color:var(--no)">${ilvNo.length} sağlamıyor</b>${ilvBos ? `, ${ilvBos} değerlendirilmedi` : ''}).</p>` : ''}
     ${uyum !== null ? `<p>Aranan şartlar içinde uygunluk oranı: <b>%${uyum}</b> (${s.saglar} / ${degerlendirilen}; “Aranmaz” ve “Diğer” hariç).</p>` : ''}
 
-    <h2>3. Sağlanmayan şartlar ve gerekçeleri</h2>
+    <h2>4. Sağlanmayan şartlar: gerekçe ve fotoğraflar</h2>
     ${(findings('saglamaz') + ilvNo.map(ilvFinding).join('')) || '<p class="muted">Sağlanmayan şart tespit edilmemiştir.</p>'}
 
-    ${s.diger ? `<h2>4. “Diğer” olarak değerlendirilen maddeler</h2>${findings('diger')}` : ''}
+    ${s.diger ? `<h2>5. “Diğer” olarak değerlendirilen maddeler</h2>${findings('diger')}` : ''}
 
-    <h2>${s.diger ? 5 : 4}. Madde madde değerlendirme</h2>
+    <h2>${s.diger ? 6 : 5}. Madde madde değerlendirme</h2>
     ${lists.map(l => (multi ? `<div class="lh">${esc(listTitle(cur, l))}</div>` : '') + (needsLevel(cur, l) ? '<p class="muted">Sınıf seçilmediği için bu listede değerlendirme yapılmamıştır.</p>' : '') + listSections(cur, l).map(sec => `
       <h3>${esc(secLabel(sec))} – ${esc(sec.baslik)}</h3>
       <table class="all">
@@ -717,7 +792,7 @@ function viewReport() {
         ${sec.items.map(i => `<tr><td>${i.no}</td><td>${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>`).join('')}
       </table>`).join('') + ilvList(l)).join('')}
 
-    ${otherPhotos.length ? `<h2>${s.diger ? 6 : 5}. Diğer fotoğraflar</h2>
+    ${otherPhotos.length ? `<h2>${s.diger ? 7 : 6}. Diğer fotoğraflar</h2>
       ${otherPhotos.map(i => `<div style="break-inside:avoid"><b>${noLabel(i.no)}</b> ${tag(ans(i.id).status)}${photosHTML(i.id)}</div>`).join('<br>')}` : ''}
 
     <h2>Genel değerlendirme ve sonuç</h2>
@@ -895,6 +970,16 @@ document.addEventListener('click', async e => {
   const del = t.closest('[data-delete]');
   if (del) return deleteInspection(del.dataset.delete);
   if (t.closest('[data-act="print"]')) { await saveNow(); window.print(); }
+  const tli = t.closest('.tutanak li');
+  if (t.closest('[data-act="tt-copy"]')) return tutanakKopyala();
+  if (tli && t.closest('[data-act="tt-ed"]')) return tutanakDuzenle(tli);
+  if (tli && t.closest('[data-act="tt-save"], [data-act="tt-auto"]')) {
+    const v = t.closest('[data-act="tt-auto"]') ? '' : $('textarea', tli).value.trim();
+    cur.tutanak ||= {};
+    if (v) cur.tutanak[tli.dataset.tt] = v; else delete cur.tutanak[tli.dataset.tt];
+    scheduleSave(); tutanakYenile(); return;
+  }
+  if (tli && t.closest('[data-act="tt-cancel"]')) return tutanakYenile();
 });
 
 document.addEventListener('input', e => {

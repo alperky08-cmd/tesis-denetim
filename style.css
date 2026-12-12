@@ -237,3 +237,16 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .sbtn.on{color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.18)}
 @media (max-width:370px){.seg{grid-template-columns:1fr 1fr}}
 @media print{.item-head .no{background:none;color:inherit}}
+
+/* Tutanak: tespit edilen eksiklikler (sw v12) */
+.tt-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.tutanak{margin:0;padding-left:26px;line-height:1.55}
+.tutanak li{margin:0 0 9px;padding:2px 0 2px 8px;border-left:3px solid transparent}
+.tutanak li.tt-not,.tutanak li.tt-ham{border-left-color:var(--accent)}
+.tutanak .tt-d{color:var(--muted);white-space:nowrap}
+.tutanak .tt-act{display:inline-block;margin-left:4px}
+.tutanak .tt-act .tbtn{padding:1px 8px;font-size:12px}
+.tutanak li.tt-edit{border-left-color:var(--brand)}
+.tt-ta{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;resize:vertical}
+.tt-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+@media print{.tutanak li{border-left:0;padding-left:0;text-align:justify}}
