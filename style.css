@@ -1,6 +1,6 @@
 :root{
-  --bg:#f2f4f7;--card:#fff;--ink:#1b2430;--muted:#667085;--line:#e2e6ec;--brand:#1f3a5f;
-  --ok:#17784a;--ok-bg:#e6f5ec;--no:#c0392b;--no-bg:#fdeceb;--na:#5f6672;--na-bg:#eceef2;--ot:#a8650f;--ot-bg:#fdf3e1;
+  --bg:#e9f0f0;--card:#fff;--ink:#16302f;--muted:#5b7271;--line:#cfdcdc;--brand:#0f4c5c;--accent:#f2a541;
+  --ok:#2e7d32;--ok-bg:#e7f4e8;--no:#c62828;--no-bg:#fde7e7;--na:#64748b;--na-bg:#eef1f4;--ot:#b45f06;--ot-bg:#fff1dd;
   --r:12px
 }
 *{box-sizing:border-box}
@@ -192,3 +192,48 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
   .rphotos img{width:auto;max-width:100%;max-height:120mm;margin:0 auto}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* İlave hususlar */
+.ilv-sec{margin:18px 0 14px;padding-top:12px;border-top:2px dashed var(--line)}
+.ilv-h{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 2px 8px}
+.ilv-h .c{font-size:12px;font-weight:600;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.item.ilave{border-style:solid;border-color:#c9d6e8;background:#fbfcfe}
+.item.ilave.st-saglar{border-left-color:var(--ok)}
+.item.ilave.st-saglamaz{border-left-color:var(--no);background:#fff8f7}
+.item.ilave .item-head{align-items:center}
+.ilv-baslik{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:15px;font-weight:600;background:#fff}
+.ilv-seg{grid-template-columns:1fr 1fr!important}
+.ilv-del{margin-left:auto;color:var(--no)}
+.ilv-add{border:2px dashed var(--brand);color:var(--brand);font-weight:700;background:#fff}
+.ilv-hint{margin:6px 2px 0;text-align:center}
+.report h3.ilv-rh{color:var(--brand)}
+.rilv{border:1px solid #d5dae2;border-left:4px solid #c9d0da;border-radius:6px;padding:8px 10px;margin-bottom:8px;break-inside:avoid}
+.rilv.saglar{border-left-color:var(--ok)}
+.rilv.saglamaz{border-left-color:var(--no);background:var(--no-bg)}
+.rilv .why{background:#fafbfc;border-radius:4px;padding:6px 8px;white-space:pre-wrap;margin-top:6px}
+.finding.ilv{background:#fff8f7}
+
+/* Tema: petrol & kehribar */
+.top{background:linear-gradient(160deg,#0f4c5c,#0b3a47)}
+.prog span{background:var(--accent)}
+.chip.on{background:var(--accent);color:#1d1300;border-color:var(--accent);font-weight:600}
+.tab.on{background:#fff;color:var(--brand);box-shadow:inset 0 -4px 0 var(--accent)}
+.item-head .no{background:var(--brand);color:#fff}
+.sec-h{color:var(--brand)}
+.sec-h .t{border-left:4px solid var(--accent);padding-left:8px}
+/* Cevaplanan kart durum rengine boyanır, Sağlamıyor kalın kırmızı çerçeveli */
+.item{border-left-width:7px}
+.item.st-saglar,.item.ilave.st-saglar{background:var(--ok-bg)}
+.item.st-saglamaz,.item.ilave.st-saglamaz{background:var(--no-bg);border-color:var(--no);border-width:2px;border-left-width:7px}
+.item.st-aranmaz{background:var(--na-bg)}
+.item.st-diger{background:var(--ot-bg)}
+.item .note textarea{background:var(--card)}
+/* Durum düğmeleri: renkli yazı ve işaret */
+.seg{gap:5px;grid-template-columns:1fr 1.2fr 1fr .85fr}
+.sbtn{display:flex;align-items:center;justify-content:center;gap:4px;font-size:13px;white-space:nowrap;overflow:hidden;padding-left:1px;padding-right:1px}
+.sbtn::before{font-weight:900}
+.sbtn.s-saglar::before{content:"✓"}.sbtn.s-saglamaz::before{content:"✕"}.sbtn.s-aranmaz::before{content:"—"}.sbtn.s-diger::before{content:"?"}
+.sbtn.s-saglar{color:var(--ok)}.sbtn.s-saglamaz{color:var(--no)}.sbtn.s-aranmaz{color:var(--na)}.sbtn.s-diger{color:var(--ot)}
+.sbtn.on{color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+@media (max-width:370px){.seg{grid-template-columns:1fr 1fr}}
+@media print{.item-head .no{background:none;color:inherit}}

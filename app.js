@@ -120,8 +120,8 @@ function buildSections(tpl) {
 function setLists(ids) {
   const have = inspLists(cur);
   const removed = have.filter(l => !ids.includes(l) && CHECKLISTS.some(c => c.id === l));
-  const used = removed.filter(l => rawListSections(cur, l).some(s => s.items.some(i => cur.answers[i.id] || curPhotos[i.id]?.length)));
-  if (used.length && !confirm(`“${used.map(l => listInfo(l).ad).join('”, “')}” sekmesinde işaretleme, not veya fotoğraf var. Sekme kapatılsın mı?\n\nVeriler silinmez; sekmeyi yeniden açarsanız hepsi geri gelir. Kapalı sekmeler rapora girmez.`)) return false;
+  const used = removed.filter(l => ilvOf(cur, l).length || rawListSections(cur, l).some(s => s.items.some(i => cur.answers[i.id] || curPhotos[i.id]?.length)));
+  if (used.length && !confirm(`“${used.map(l => listInfo(l).ad).join('”, “')}” sekmesinde işaretleme, not, ilave husus veya fotoğraf var. Sekme kapatılsın mı?\n\nVeriler silinmez; sekmeyi yeniden açarsanız hepsi geri gelir. Kapalı sekmeler rapora girmez.`)) return false;
   for (const s of cur.sections) s.liste = secListOf(cur, s);
   const keepUnknown = have.filter(l => !CHECKLISTS.some(c => c.id === l));
   cur.sections = [
@@ -151,6 +151,21 @@ function highlight(text) {
   return out + (on ? '</mark>' : '');
 }
 let saveTimer;
+
+/* ---------- İlave hususlar ----------
+   Listedeki sorular dışında denetçinin eklediği tespitler. Sekmeye (liste id'si) bağlı tutulur:
+   cur.ilave = { listeId: [{ id, baslik, note, status }] }. Fotoğrafları photos deposunda itemId = ilave id.
+   Sekme kapatılınca silinmez; yeniden açılınca geri gelir. Genel madde sayımına girmez. */
+const ILV_ORDER = ['saglar', 'saglamaz'];
+const ilvOf = (insp, l) => insp.ilave?.[l] || [];
+const ilvAll = insp => inspLists(insp).flatMap(l => ilvOf(insp, l).map((x, i) => ({ ...x, liste: l, n: i + 1 })));
+const isIlv = id => String(id).startsWith('ilv-');
+function findIlv(id) {
+  for (const [l, arr] of Object.entries(cur.ilave || {})) { const i = arr.findIndex(x => x.id === id); if (i > -1) return { l, i, x: arr[i] }; }
+  return null;
+}
+const ilvMatches = x => { const w = queryWords(); if (!w.length) return true; const h = norm(`ilave ${x.baslik || ''} ${x.note || ''}`); return w.every(y => h.includes(y)); };
+const ilvPasses = x => (filter === 'all' || (filter === 'bos' ? !x.status : x.status === filter)) && ilvMatches(x);
 
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
 async function saveNow() {
@@ -213,6 +228,7 @@ async function viewHome() {
   const list = (await DB.all('inspections')).sort((a, b) => b.updated - a.updated);
   const cards = list.map(i => {
     const s = stats(i), pct = Math.round(s.done / s.total * 100);
+    s.saglamaz += ilvAll(i).filter(x => x.status === 'saglamaz').length;
     return `<div class="card insp">
       <h3>${esc(i.tesis.ad)}</h3>
       <div class="meta">${esc([i.tesis.tur, i.tesis.sinif, [i.tesis.ilce, i.tesis.il].filter(Boolean).join(' / ')].filter(Boolean).join(' • '))}<br>
@@ -335,6 +351,42 @@ function itemHTML(it) {
   </article>`;
 }
 
+function ilvHTML(x, n) {
+  const photos = curPhotos[x.id] || [];
+  return `<article class="item ilave ${x.status ? 'st-' + x.status : ''}" data-ilv="${x.id}">
+    <div class="item-head"><span class="no">İlave ${n}</span><input class="ilv-baslik" data-ilv-baslik value="${esc(x.baslik)}" placeholder="Kısa başlık (ör. Havuz çevresinde kırık karo)" enterkeyhint="next"></div>
+    <div class="seg ilv-seg">${ILV_ORDER.map(k => `<button type="button" class="sbtn s-${k} ${x.status === k ? 'on' : ''}" data-ilv-status="${k}">${STATUS[k].label}</button>`).join('')}</div>
+    <div class="note"><textarea data-ilv-note rows="3" placeholder="${x.status === 'saglamaz' ? 'Tespit / sağlamama gerekçesi…' : 'Açıklama / tespit…'}">${esc(x.note)}</textarea></div>
+    <div class="tools">
+      <label class="tbtn">📷 Fotoğraf çek<input type="file" accept="image/*" capture="environment" data-ilv-photo hidden></label>
+      <label class="tbtn">🖼 Galeriden<input type="file" accept="image/*" multiple data-ilv-photo hidden></label>
+      <button type="button" class="tbtn ilv-del" data-ilv-del>🗑 Sil</button>
+    </div>
+    ${photos.length ? `<div class="thumbs">${photos.map(p => `<img src="${p.data}" data-pid="${p.id}" alt="Fotoğraf">`).join('')}</div>` : ''}
+  </article>`;
+}
+function ilvBlockHTML() {
+  const arr = ilvOf(cur, tab);
+  return `<section class="ilv-sec" id="ilvSec">
+      ${arr.length ? `<h2 class="ilv-h">İlave hususlar <span class="c">${arr.length}</span></h2>` : ''}
+      <div id="ilvList">${arr.map((x, i) => ilvHTML(x, i + 1)).join('')}</div>
+      <button type="button" class="btn block ilv-add" data-ilv-add>+ İlave husus ekle</button>
+      <p class="muted small ilv-hint">Listede olmayan ama gerekli gördüğünüz durumları not ve fotoğrafla ekleyin; raporda bu sekmenin sonunda yer alır.</p>
+    </section>`;
+}
+function rerenderIlvBlock() {
+  const el = $('#ilvSec'); if (!el) return;
+  el.outerHTML = ilvBlockHTML();
+  applyFilter();
+}
+function rerenderIlv(id) {
+  const old = $(`.item[data-ilv="${id}"]`), f = findIlv(id); if (!old || !f) return;
+  const wasHidden = old.hidden;
+  old.outerHTML = ilvHTML(f.x, f.i + 1);
+  const el = $(`.item[data-ilv="${id}"]`); el.hidden = wasHidden;
+  return el;
+}
+
 /* Var/yok işaretlenen kalemli şartlar (ör. odada bulunacaklar) */
 const kalemSay = (it, a) => { const k = a.kalem || {}; const v = Object.values(k); return { var: v.filter(x => x === 'var').length, yok: v.filter(x => x === 'yok').length, bos: it.kalemler.length - v.length }; };
 function kalemHTML(it, a) {
@@ -405,6 +457,7 @@ function renderTab() {
       <h2 class="sec-h"><span class="t">${esc(secLabel(s))} – ${esc(s.baslik)}</span><span class="c"></span></h2>
       <div class="sec-body">${s.items.map(itemHTML).join('')}</div>
     </section>`).join('') + `
+    ${ilvBlockHTML()}
     <div class="empty" id="noMatch" hidden></div>
     <a class="btn primary block" href="#/d/${cur.id}/rapor" style="margin-top:8px">Raporu oluştur</a>`;
   updateProgress();
@@ -450,6 +503,17 @@ function applyFilter() {
     found += vis;
     // Arama yapılırken kapalı bölümler de açılır, böylece bulunan sorular görünür.
     if (query.trim() && vis) sec.classList.remove('closed');
+  }
+  // İlave hususlar da filtre ve aramaya uyar; ekleme düğmesi yalnızca filtresiz görünümde
+  const searching = filter !== 'all' || !!query.trim();
+  let ilvVis = 0;
+  for (const el of $$('.item[data-ilv]')) { const f = findIlv(el.dataset.ilv); const show = !f || ilvPasses(f.x); el.hidden = !show; if (show) ilvVis++; }
+  const isec = $('#ilvSec');
+  if (isec) {
+    isec.hidden = searching && !ilvVis;
+    $$('.ilv-add, .ilv-hint', isec).forEach(b => (b.hidden = searching));
+    if (ilvVis) any = true;
+    found += searching ? ilvVis : 0;
   }
   const others = inspLists(cur).filter(l => l !== tab).map(l => [l, tabMatches(l)]).filter(([, n]) => n);
   const nm = $('#noMatch');
@@ -516,9 +580,11 @@ async function compressPhoto(file, stamp, max = 1600, q = 0.72) {
 
 async function addPhotos(itemId, files) {
   const it = allItems(cur).find(i => i.id === itemId);
+  const ilv = isIlv(itemId) ? findIlv(itemId) : null;
+  const etiket = ilv ? `İlave ${ilv.i + 1}${ilv.x.baslik?.trim() ? ' – ' + ilv.x.baslik.trim().slice(0, 40) : ''}` : `Md. ${it?.no}`;
   for (const f of files) {
     try {
-      const stamp = `${new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} • Md. ${it.no}`;
+      const stamp = `${new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} • ${etiket}`;
       const data = await compressPhoto(f, stamp);
       const p = { id: uid(), inspId: cur.id, itemId, data, created: Date.now() };
       await DB.put('photos', p);
@@ -526,7 +592,7 @@ async function addPhotos(itemId, files) {
     } catch (e) { toast('Fotoğraf eklenemedi: ' + (e?.message || 'bilinmeyen hata')); }
   }
   await saveNow();
-  rerenderItem(itemId);
+  if (ilv) rerenderIlv(itemId); else rerenderItem(itemId);
 }
 
 let lbPhoto = null;
@@ -539,8 +605,8 @@ function openLightbox(pid) {
 
 // Fotoğrafı telefona kaydet: paylaşım menüsü varsa (iOS/Android "Resmi kaydet"), yoksa indir
 async function savePhoto(p) {
-  const it = allItems(cur).find(i => i.id === p.itemId);
-  const name = `foto-${slug(cur.tesis.ad)}-md${(it?.no || '').replace(/[^0-9a-zA-Z.]/g, '')}-${new Date(p.created).toISOString().slice(0, 10)}.jpg`;
+  const it = allItems(cur).find(i => i.id === p.itemId), ilv = isIlv(p.itemId) && findIlv(p.itemId);
+  const name = `foto-${slug(cur.tesis.ad)}-${ilv ? 'ilave' + (ilv.i + 1) : 'md' + (it?.no || '').replace(/[^0-9a-zA-Z.]/g, '')}-${new Date(p.created).toISOString().slice(0, 10)}.jpg`;
   const blob = await (await fetch(p.data)).blob();
   const file = new File([blob], name, { type: 'image/jpeg' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -576,12 +642,31 @@ function viewReport() {
       ${photosHTML(i.id)}
     </div>`).join('');
 
+  const lists = inspLists(cur);
+  const multi = lists.length > 1;
   const otherPhotos = items.filter(i => !['saglamaz', 'diger'].includes(ans(i.id).status) && (curPhotos[i.id] || []).length);
   const denetciler = (cur.denetciler || '').split('\n').map(x => x.trim()).filter(Boolean);
   const eksikGerekce = items.filter(i => ['saglamaz', 'diger'].includes(ans(i.id).status) && !ans(i.id).note?.trim()).length;
+  const ilv = ilvAll(cur);
+  const ilvNo = ilv.filter(x => x.status === 'saglamaz');
+  const ilvBos = ilv.filter(x => !x.status).length;
+  const ilvEksik = ilvNo.filter(x => !x.note?.trim()).length;
+  const ilvName = x => `İlave husus ${x.n}${multi ? ` (${esc(listShort(x.liste))})` : ''}`;
+  const ilvFinding = x => `
+    <div class="finding saglamaz ilv">
+      <b>${ilvName(x)}</b> ${tag('saglamaz')}
+      <div class="q"><b>${esc(x.baslik?.trim() || 'Başlıksız')}</b></div>
+      <div class="why ${x.note?.trim() ? '' : 'missing'}">${x.note?.trim() ? esc(x.note) : 'Açıklama yazılmamış.'}</div>
+      ${photosHTML(x.id)}
+    </div>`;
+  const ilvList = l => { const arr = ilv.filter(x => x.liste === l); return arr.length ? `
+      <h3 class="ilv-rh">İlave hususlar</h3>
+      ${arr.map(x => `<div class="rilv ${x.status || 'bos'}">
+        <div class="rilv-h"><b>${x.n}. ${esc(x.baslik?.trim() || 'Başlıksız')}</b> ${tag(x.status)}</div>
+        ${x.note?.trim() ? `<div class="why">${esc(x.note)}</div>` : ''}
+        ${x.status === 'saglamaz' ? ((curPhotos[x.id] || []).length ? '<div class="muted small">Fotoğrafları 3. bölümde.</div>' : '') : photosHTML(x.id)}
+      </div>`).join('')}` : ''; };
 
-  const lists = inspLists(cur);
-  const multi = lists.length > 1;
   const listStats = l => { const c = { saglar: 0, saglamaz: 0, aranmaz: 0, diger: 0, bos: 0, total: 0 };
     for (const i of listSections(cur, l).flatMap(x => x.items)) { c.total++; const st = ans(i.id).status; st ? c[st]++ : c.bos++; } return c; };
   setHeader('Denetim raporu', `#/d/${cur.id}`);
@@ -591,8 +676,8 @@ function viewReport() {
     <button class="btn" data-export="${cur.id}">Yedekle / Paylaş</button>
     <a class="btn" href="#/d/${cur.id}">Listeye dön</a>
   </div>
-  ${s.bos || eksikGerekce ? `<div class="alert noprint">
-    ${s.bos ? `${s.bos} madde henüz değerlendirilmedi. ` : ''}${eksikGerekce ? `${eksikGerekce} “Sağlamıyor/Diğer” maddesinde gerekçe eksik.` : ''}</div>` : ''}
+  ${s.bos || eksikGerekce || ilvBos || ilvEksik ? `<div class="alert noprint">
+    ${s.bos ? `${s.bos} madde henüz değerlendirilmedi. ` : ''}${eksikGerekce ? `${eksikGerekce} “Sağlamıyor/Diğer” maddesinde gerekçe eksik. ` : ''}${ilvBos ? `${ilvBos} ilave hususta Sağlıyor/Sağlamıyor seçilmedi. ` : ''}${ilvEksik ? `${ilvEksik} “Sağlamıyor” ilave hususta açıklama eksik.` : ''}</div>` : ''}
   <div class="report">
     <h1>TURİZM TESİSİ DENETİM RAPORU</h1>
     <div class="sub">${esc(lists.map(l => listTitle(cur, l)).join(' • '))}</div>
@@ -616,10 +701,11 @@ function viewReport() {
       <tr><th>Ana başlık</th><th>Sağlıyor</th><th>Sağlamıyor</th><th>Aranmaz</th><th>Diğer</th><th>Değ. edilmedi</th></tr>
       ${lists.map(l => { const c = listStats(l); return `<tr><td>${esc(listTitle(cur, l))}</td><td>${c.saglar}</td><td>${c.saglamaz}</td><td>${c.aranmaz}</td><td>${c.diger}</td><td>${c.bos}</td></tr>`; }).join('')}
     </table>` : ''}
+    ${ilv.length ? `<p>İlave hususlar: <b>${ilv.length}</b> (${ilv.filter(x => x.status === 'saglar').length} sağlıyor, <b style="color:var(--no)">${ilvNo.length} sağlamıyor</b>${ilvBos ? `, ${ilvBos} değerlendirilmedi` : ''}).</p>` : ''}
     ${uyum !== null ? `<p>Aranan şartlar içinde uygunluk oranı: <b>%${uyum}</b> (${s.saglar} / ${degerlendirilen}; “Aranmaz” ve “Diğer” hariç).</p>` : ''}
 
     <h2>3. Sağlanmayan şartlar ve gerekçeleri</h2>
-    ${findings('saglamaz') || '<p class="muted">Sağlanmayan şart tespit edilmemiştir.</p>'}
+    ${(findings('saglamaz') + ilvNo.map(ilvFinding).join('')) || '<p class="muted">Sağlanmayan şart tespit edilmemiştir.</p>'}
 
     ${s.diger ? `<h2>4. “Diğer” olarak değerlendirilen maddeler</h2>${findings('diger')}` : ''}
 
@@ -629,7 +715,7 @@ function viewReport() {
       <table class="all">
         <tr><th>No</th><th>Şart</th><th>Durum</th></tr>
         ${sec.items.map(i => `<tr><td>${i.no}</td><td>${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>`).join('')}
-      </table>`).join('')).join('')}
+      </table>`).join('') + ilvList(l)).join('')}
 
     ${otherPhotos.length ? `<h2>${s.diger ? 6 : 5}. Diğer fotoğraflar</h2>
       ${otherPhotos.map(i => `<div style="break-inside:avoid"><b>${noLabel(i.no)}</b> ${tag(ans(i.id).status)}${photosHTML(i.id)}</div>`).join('<br>')}` : ''}
@@ -701,6 +787,37 @@ document.addEventListener('click', async e => {
     if ((k === 'saglamaz' || k === 'diger') && a.status && !a.note) $('textarea', el)?.focus({ preventScroll: true });
     return;
   }
+  const ilvEl = t.closest('.item[data-ilv]');
+  if (t.closest('[data-ilv-add]') && cur) {
+    const x = { id: 'ilv-' + uid() };
+    ((cur.ilave ||= {})[tab] ||= []).push(x);
+    scheduleSave(); rerenderIlvBlock();
+    $(`.item[data-ilv="${x.id}"] [data-ilv-baslik]`)?.focus();
+    return;
+  }
+  const isb = t.closest('[data-ilv-status]');
+  if (isb && ilvEl) {
+    const f = findIlv(ilvEl.dataset.ilv); if (!f) return;
+    const k = isb.dataset.ilvStatus;
+    f.x.status = f.x.status === k ? undefined : k;
+    if (!f.x.status) delete f.x.status;
+    scheduleSave();
+    const el = rerenderIlv(f.x.id);
+    if (k === 'saglamaz' && f.x.status && !f.x.note) $('textarea', el)?.focus({ preventScroll: true });
+    return;
+  }
+  if (t.closest('[data-ilv-del]') && ilvEl) {
+    const f = findIlv(ilvEl.dataset.ilv); if (!f) return;
+    const ph = curPhotos[f.x.id] || [];
+    const bos = !f.x.baslik?.trim() && !f.x.note?.trim() && !f.x.status && !ph.length;
+    if (!bos && !confirm(`İlave husus ${f.i + 1}${ph.length ? ` ve ${ph.length} fotoğrafı` : ''} silinsin mi?`)) return;
+    for (const p of ph) await DB.del('photos', p.id);
+    delete curPhotos[f.x.id];
+    cur.ilave[f.l].splice(f.i, 1);
+    if (!cur.ilave[f.l].length) delete cur.ilave[f.l];
+    await saveNow(); rerenderIlvBlock();
+    return;
+  }
   const kb = t.closest('[data-kalem], [data-kalem-all]');
   if (kb && item) {
     const id = item.dataset.id, it = allItems(cur).find(i => i.id === id);
@@ -766,6 +883,7 @@ document.addEventListener('click', async e => {
       await DB.del('photos', lbPhoto.id);
       curPhotos[lbPhoto.itemId] = curPhotos[lbPhoto.itemId].filter(p => p.id !== lbPhoto.id);
       if (location.hash.endsWith('/rapor')) { const y = window.scrollY; viewReport(); window.scrollTo(0, y); }
+      else if (isIlv(lbPhoto.itemId)) rerenderIlv(lbPhoto.itemId);
       else rerenderItem(lbPhoto.itemId);
     }
     $('#lightbox').hidden = true; lbPhoto = null;
@@ -782,6 +900,12 @@ document.addEventListener('click', async e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { setQuery(t.value); return; }
+  if (t.matches('[data-ilv-baslik], [data-ilv-note]')) {
+    const f = findIlv(t.closest('.item').dataset.ilv); if (!f) return;
+    f.x[t.matches('[data-ilv-note]') ? 'note' : 'baslik'] = t.value;
+    scheduleSave();
+    return;
+  }
   if (t.matches('[data-note]')) {
     const item = t.closest('.item'), id = item.dataset.id;
     const a = cur.answers[id] ||= {};
@@ -798,7 +922,9 @@ document.addEventListener('input', e => {
 
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.matches('[data-photo]') && t.files.length) {
+  if (t.matches('[data-ilv-photo]') && t.files.length) {
+    addPhotos(t.closest('.item').dataset.ilv, Array.from(t.files));
+  } else if (t.matches('[data-photo]') && t.files.length) {
     const id = t.closest('.item').dataset.id;
     addPhotos(id, Array.from(t.files));
   } else if (t.matches('[data-level-sel]')) {
