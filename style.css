@@ -192,3 +192,23 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
   .rphotos img{width:auto;max-width:100%;max-height:120mm;margin:0 auto}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* İlave hususlar */
+.ilv-sec{margin:18px 0 14px;padding-top:12px;border-top:2px dashed var(--line)}
+.ilv-h{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 2px 8px}
+.ilv-h .c{font-size:12px;font-weight:600;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.item.ilave{border-style:solid;border-color:#c9d6e8;background:#fbfcfe}
+.item.ilave.st-saglar{border-left-color:var(--ok)}
+.item.ilave.st-saglamaz{border-left-color:var(--no);background:#fff8f7}
+.item.ilave .item-head{align-items:center}
+.ilv-baslik{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:15px;font-weight:600;background:#fff}
+.ilv-seg{grid-template-columns:1fr 1fr!important}
+.ilv-del{margin-left:auto;color:var(--no)}
+.ilv-add{border:2px dashed var(--brand);color:var(--brand);font-weight:700;background:#fff}
+.ilv-hint{margin:6px 2px 0;text-align:center}
+.report h3.ilv-rh{color:var(--brand)}
+.rilv{border:1px solid #d5dae2;border-left:4px solid #c9d0da;border-radius:6px;padding:8px 10px;margin-bottom:8px;break-inside:avoid}
+.rilv.saglar{border-left-color:var(--ok)}
+.rilv.saglamaz{border-left-color:var(--no);background:var(--no-bg)}
+.rilv .why{background:#fafbfc;border-radius:4px;padding:6px 8px;white-space:pre-wrap;margin-top:6px}
+.finding.ilv{background:#fff8f7}
