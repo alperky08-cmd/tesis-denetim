@@ -727,23 +727,95 @@ function rerenderItem(id) {
   return el;
 }
 
-/* ---------- Fotoğraf ---------- */
-async function compressPhoto(file, stamp, max = 1600, q = 0.72) {
+/* ---------- Fotoğraf ----------
+   Fotoğraflar en uzun kenarı 2560 px, en fazla yaklaşık 1 MB JPEG olarak saklanır.
+   Sağ alt köşeye tarih-saat ve madde no damgası (p.stamp) ile isteğe bağlı bilgi metni (p.bilgi) yazılır.
+   Damganın altında kalan şerit damgasız hâliyle p.alt'ta (p.altY satırından başlar) tutulur; böylece
+   bilgi metni istenildiği kadar değiştirilebilir. Eski fotoğraflarda (p.stamp yok) damga zaten resmin
+   içindedir; bilgi metni eski damganın üstüne yazılır. */
+const FOTO_MAX = 2560, FOTO_HEDEF = 1.1 * 1024 * 1024, BILGI_SATIR = 4;
+const fotoOlcu = w => { const fs = Math.max(14, Math.round(w / 45)); return { fs, lh: Math.round(fs * 1.35), pad: fs * 0.6 }; };
+const seritY = (w, h) => { const { fs, lh } = fotoOlcu(w); return Math.max(0, h - Math.ceil(fs * 3 + BILGI_SATIR * lh)); };
+const veriBoyut = d => Math.round((d.length - d.indexOf(',') - 1) * 0.75);
+// Hedef boyutu aşarsa kaliteyi düşürerek yeniden kaydeder (ayrıntısı az fotoğraflar zaten küçük kalır)
+function jpegKaydet(c) {
+  let d;
+  for (const q of [0.86, 0.78, 0.7, 0.6]) { d = c.toDataURL('image/jpeg', q); if (veriBoyut(d) <= FOTO_HEDEF) break; }
+  return d;
+}
+function satirlaraBol(g, text, maxW, maxN) {
+  const out = [];
+  for (const par of String(text || '').trim().split(/\n+/)) {
+    let line = '';
+    for (let word of par.trim().split(/\s+/).filter(Boolean)) {
+      while (g.measureText(word).width > maxW && word.length > 1) {   // tek başına sığmayan uzun kelime
+        let k = word.length; while (k > 1 && g.measureText(word.slice(0, k)).width > maxW) k--;
+        if (line) { out.push(line); line = ''; }
+        out.push(word.slice(0, k)); word = word.slice(k);
+      }
+      const t = line ? line + ' ' + word : word;
+      if (g.measureText(t).width <= maxW) line = t; else { out.push(line); line = word; }
+    }
+    if (line) out.push(line);
+  }
+  if (out.length > maxN) {
+    out.length = maxN;
+    let l = out[maxN - 1]; while (l && g.measureText(l + '…').width > maxW) l = l.slice(0, -1);
+    out[maxN - 1] = l + '…';
+  }
+  return out;
+}
+function damgaCiz(g, w, h, stamp, bilgi) {
+  const { fs, lh, pad } = fotoOlcu(w);
+  g.font = `600 ${fs}px system-ui, sans-serif`;
+  const lines = satirlaraBol(g, bilgi, w * 0.72 - 2 * pad, BILGI_SATIR);
+  if (!stamp && !lines.length) return;
+  const stampH = stamp ? fs * 1.9 : 0, base = stamp ? h : h - fs * 1.9 - fs * 0.25;
+  const infoH = lines.length ? lines.length * lh + pad * 0.8 : 0;
+  const tw = Math.max(stamp ? g.measureText(stamp).width : 0, ...lines.map(l => g.measureText(l).width));
+  const boxW = tw + 2 * pad, top = base - stampH - infoH;
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(w - boxW, top, boxW, base - top);
+  g.fillStyle = '#fff';
+  lines.forEach((l, i) => g.fillText(l, w - boxW + pad, top + pad * 0.4 + fs + i * lh));
+  if (stamp) g.fillText(stamp, w - g.measureText(stamp).width - pad, h - fs * 0.6);
+}
+function seritAl(c) {
+  const y = seritY(c.width, c.height), s = document.createElement('canvas');
+  s.width = c.width; s.height = c.height - y;
+  s.getContext('2d').drawImage(c, 0, y, c.width, s.height, 0, 0, c.width, s.height);
+  return { alt: s.toDataURL('image/jpeg', 0.92), altY: y };
+}
+const resimYukle = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('resim açılamadı')); i.src = src; });
+
+async function compressPhoto(file, stamp) {
   const url = URL.createObjectURL(file);
   try {
-    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const r = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const img = await resimYukle(url);
+    const r = Math.min(1, FOTO_MAX / Math.max(img.naturalWidth, img.naturalHeight));
     const w = Math.round(img.naturalWidth * r), h = Math.round(img.naturalHeight * r);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h);
-    // Fotoğrafa tarih-saat ve madde numarası damgası
-    const fs = Math.max(14, Math.round(w / 45));
-    g.font = `600 ${fs}px system-ui, sans-serif`;
-    const tw = g.measureText(stamp).width;
-    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(w - tw - fs * 1.2, h - fs * 1.9, tw + fs * 1.2, fs * 1.9);
-    g.fillStyle = '#fff'; g.fillText(stamp, w - tw - fs * 0.6, h - fs * 0.6);
-    return c.toDataURL('image/jpeg', q);
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, w, h);
+    const serit = seritAl(c);
+    damgaCiz(g, w, h, stamp, '');
+    return { data: jpegKaydet(c), ...serit };
   } finally { URL.revokeObjectURL(url); }
+}
+
+// Fotoğraftaki bilgi metnini yazar/değiştirir; boş metin bilgiyi kaldırır
+async function fotoBilgiYaz(p, bilgi) {
+  const img = await resimYukle(p.data);
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  let { alt, altY } = p;
+  if (alt) g.drawImage(await resimYukle(alt), 0, altY);
+  else ({ alt, altY } = seritAl(c));   // eski fotoğraf: mevcut hâli (eski damgasıyla) temel alınır
+  damgaCiz(g, c.width, c.height, p.stamp || '', bilgi);
+  const yeni = { ...p, data: jpegKaydet(c), alt, altY, bilgi: bilgi || undefined };
+  await DB.put('photos', yeni);
+  const arr = curPhotos[p.itemId] || [], k = arr.findIndex(x => x.id === p.id);
+  if (k >= 0) arr[k] = yeni;
+  return yeni;
 }
 
 async function addPhotos(itemId, files) {
@@ -753,8 +825,8 @@ async function addPhotos(itemId, files) {
   for (const f of files) {
     try {
       const stamp = `${new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} • ${etiket}`;
-      const data = await compressPhoto(f, stamp);
-      const p = { id: uid(), inspId: cur.id, itemId, data, created: Date.now() };
+      const ph = await compressPhoto(f, stamp);
+      const p = { id: uid(), inspId: cur.id, itemId, ...ph, stamp, created: Date.now() };
       await DB.put('photos', p);
       (curPhotos[itemId] ||= []).push(p);
     } catch (e) { toast('Fotoğraf eklenemedi: ' + (e?.message || 'bilinmeyen hata')); }
@@ -767,8 +839,24 @@ let lbPhoto = null;
 function openLightbox(pid) {
   for (const [itemId, arr] of Object.entries(curPhotos)) {
     const p = arr.find(x => x.id === pid);
-    if (p) { lbPhoto = { ...p, itemId }; $('#lightbox img').src = p.data; $('#lightbox').hidden = false; return; }
+    if (p) {
+      lbPhoto = { ...p, itemId }; $('#lightbox img').src = p.data;
+      lbBilgiModu(false); $('#lightbox').hidden = false; return;
+    }
   }
+}
+
+function lbBilgiModu(acik) {
+  const lb = $('#lightbox');
+  lb.classList.toggle('editing', acik);
+  $('.lb-bilgi', lb).hidden = !acik; $('.lb-actions.ana', lb).hidden = acik;
+  $('[data-lb="bilgi"]', lb).textContent = lbPhoto?.bilgi ? '✎ Bilgiyi düzenle' : '✎ Bilgi ekle';
+  if (acik) { const ta = $('.lb-bilgi textarea', lb); ta.value = lbPhoto?.bilgi || ''; ta.focus(); }
+}
+function fotoYenile(itemId) {
+  if (location.hash.endsWith('/rapor')) { const y = window.scrollY; viewReport(); window.scrollTo(0, y); }
+  else if (isIlv(itemId)) rerenderIlv(itemId);
+  else rerenderItem(itemId);
 }
 
 // Fotoğrafı telefona kaydet: paylaşım menüsü varsa (iOS/Android "Resmi kaydet"), yoksa indir
@@ -1107,13 +1195,29 @@ document.addEventListener('click', async e => {
 
   const lb = t.closest('[data-lb]');
   if (lb?.dataset.lb === 'save') { if (lbPhoto) savePhoto(lbPhoto); return; }
+  if (lb?.dataset.lb === 'bilgi') { lbBilgiModu(true); return; }
+  if (lb?.dataset.lb === 'bilgi-iptal') { lbBilgiModu(false); return; }
+  if (lb?.dataset.lb === 'bilgi-kaydet') {
+    if (!lbPhoto || lb.disabled) return;
+    const metin = $('.lb-bilgi textarea').value.trim();
+    if (metin === (lbPhoto.bilgi || '')) { lbBilgiModu(false); return; }
+    lb.disabled = true; lb.textContent = 'Yazılıyor…';
+    try {
+      const yeni = await fotoBilgiYaz(lbPhoto, metin);
+      lbPhoto = { ...yeni }; $('#lightbox img').src = yeni.data;
+      fotoYenile(yeni.itemId);
+      toast(metin ? 'Bilgi fotoğrafa yazıldı.' : 'Bilgi fotoğraftan kaldırıldı.');
+    } catch (e) { toast('Bilgi yazılamadı: ' + (e?.message || 'bilinmeyen hata')); }
+    lb.disabled = false; lb.textContent = 'Fotoğrafa yaz';
+    lbBilgiModu(false);
+    return;
+  }
+  if (t.id === 'lightbox' && $('#lightbox').classList.contains('editing')) return;
   if (lb || t.id === 'lightbox') {
     if (lb?.dataset.lb === 'del' && lbPhoto && confirm('Bu fotoğraf silinsin mi?')) {
       await DB.del('photos', lbPhoto.id);
       curPhotos[lbPhoto.itemId] = curPhotos[lbPhoto.itemId].filter(p => p.id !== lbPhoto.id);
-      if (location.hash.endsWith('/rapor')) { const y = window.scrollY; viewReport(); window.scrollTo(0, y); }
-      else if (isIlv(lbPhoto.itemId)) rerenderIlv(lbPhoto.itemId);
-      else rerenderItem(lbPhoto.itemId);
+      fotoYenile(lbPhoto.itemId);
     }
     $('#lightbox').hidden = true; lbPhoto = null;
     return;
