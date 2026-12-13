@@ -304,3 +304,8 @@ html.kilitli body>*:not(.kilit){display:none!important}
   .lsum td:not(:first-child){display:inline-block;margin-right:12px;white-space:nowrap}
   .lsum td:not(:first-child)::before{content:attr(data-l) ": ";color:var(--muted)}
 }
+/* Not ekle, Fotoğraf çek ve Galeriden tek satırda (başlık kartı içinde yer daraldı) */
+.fold-body{padding-left:6px;padding-right:6px}
+.fold-body .item{padding-left:10px;padding-right:10px}
+.item .tools{gap:5px}
+.item .tbtn{white-space:nowrap;padding:6px 7px}
