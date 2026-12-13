@@ -896,10 +896,9 @@ function viewReport() {
       ${arr.map(x => `<div class="rilv ${x.status || 'bos'}">
         <div class="rilv-h"><b>${x.n}. ${esc(x.baslik?.trim() || 'Başlıksız')}</b> ${tag(x.status)}</div>
         ${x.note?.trim() ? `<div class="why">${esc(x.note)}</div>` : ''}
-        ${x.status === 'saglamaz' ? ((curPhotos[x.id] || []).length ? '<div class="muted small">Fotoğrafları 4. bölümde.</div>' : '') : photosHTML(x.id)}
+        ${photosHTML(x.id)}
       </div>`).join('')}` : ''; };
 
-  const fotoAltta = i => ['saglamaz', 'diger'].includes(ans(i.id).status) ? ((curPhotos[i.id] || []).length ? `<div class="muted small">Fotoğrafları ${ans(i.id).status === 'diger' ? 5 : 4}. bölümde.</div>` : '') : photosHTML(i.id);
   const listStats = l => { const c = { saglar: 0, saglamaz: 0, aranmaz: 0, diger: 0, bos: 0, total: 0 };
     for (const i of listSections(cur, l).flatMap(x => x.items)) { c.total++; const st = ans(i.id).status; st ? c[st]++ : c.bos++; } return c; };
   setHeader('Denetim raporu', `#/d/${cur.id}`);
@@ -949,7 +948,7 @@ function viewReport() {
       <h3>${esc(secLabel(sec))} – ${esc(sec.baslik)}</h3>
       <table class="all">
         <tr><th>No</th><th>Şart</th><th>Durum</th></tr>
-        ${sec.items.filter(deg).map(i => `<tr><td>${i.no}</td><td>${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>${(curPhotos[i.id] || []).length ? `<tr class="rph"><td colspan="3">${fotoAltta(i)}</td></tr>` : ''}`).join('')}
+        ${sec.items.filter(deg).map(i => `<tr><td>${i.no}</td><td>${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>${(curPhotos[i.id] || []).length ? `<tr class="rph"><td colspan="3">${photosHTML(i.id)}</td></tr>` : ''}`).join('')}
       </table>`).join('') + ilvList(l)).join('')}
 
     <h2>Genel değerlendirme ve sonuç</h2>
