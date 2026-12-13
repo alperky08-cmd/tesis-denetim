@@ -272,9 +272,14 @@ html.kilitli body>*:not(.kilit){display:none!important}
 .yil.closed .yil-body{display:none}
 .yil-h .t{flex:1}
 .yil-h .c{font-size:12px;font-weight:600;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 8px}
-a.pcard{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink);border-left:5px solid var(--accent);padding:12px 14px;margin-bottom:8px}
-a.pcard:active{background:#f6f8f8}
-a.pcard.progsiz{border-left-color:var(--na);margin-top:14px}
+.pcard{display:flex;align-items:stretch;border-left:5px solid var(--accent);padding:0;margin-bottom:8px;overflow:hidden}
+.pcard-a{flex:1;display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink);padding:12px 6px 12px 14px;min-width:0}
+.pcard-a:active,.pcard-ed:active{background:#f6f8f8}
+.pcard-ed{flex:none;display:flex;align-items:center;justify-content:center;width:48px;text-decoration:none;color:var(--brand);font-size:20px;border-left:1px solid var(--line)}
+.pcard.progsiz{border-left-color:var(--na);margin-top:14px}
+.delpanel{margin-top:10px;border-color:#f0c4bf}
+.delpanel p{margin:6px 0 10px}
+.delpanel select{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:16px}
 .prog-ic{font-size:24px;line-height:1}
 .prog-tx{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
 .prog-tx b{font-size:16px;overflow-wrap:anywhere}
