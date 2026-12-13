@@ -860,41 +860,27 @@ function viewReport() {
   const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${curPhotos[id].map(p => `<img src="${p.data}" data-pid="${p.id}" alt="Madde fotoğrafı">`).join('')}</div>` : '';
   const kalemRap = i => { const k = ans(i.id).kalem || {}; return `<ul class="ropts rkalem">${i.kalemler.map((n, x) => `<li class="${k[x] || 'bos'}">${k[x] === 'var' ? '✓ Var' : k[x] === 'yok' ? '✗ Yok' : '○ İşaretlenmedi'} – ${esc(n)}</li>`).join('')}</ul>`; };
   const optsHTML = i => i.kalemler ? kalemRap(i) : i.secenekler ? `<ul class="ropts">${i.secenekler.map((o, k) => `<li class="${ans(i.id).secim?.includes(k) ? 'on' : ''}">${ans(i.id).secim?.includes(k) ? '☑' : '☐'} ${k + 1}) ${esc(o)}</li>`).join('')}</ul>` : '';
-  const pct = n => s.total ? '%' + Math.round(n / s.total * 100) : '';
+  // Değerlendirilmemiş maddeler raporda yer almaz; sayımlar ve oranlar yalnız değerlendirilenler üzerinden
+  const pct = n => s.done ? '%' + Math.round(n / s.done * 100) : '';
+  const deg = i => !!ans(i.id).status;
+  const gizliIz = items.filter(i => !deg(i) && ((curPhotos[i.id] || []).length || ans(i.id).note?.trim())).length;
   const degerlendirilen = s.saglar + s.saglamaz;
   const uyum = degerlendirilen ? Math.round(s.saglar / degerlendirilen * 100) : null;
 
-  const findings = (st) => items.filter(i => ans(i.id).status === st).map(i => `
-    <div class="finding ${st}">
-      <b>${noLabel(i.no)}</b> ${tag(st)}
-      <div class="q">${esc(i.text)}${optsHTML(i)}</div>
-      <div class="why ${ans(i.id).note?.trim() ? '' : 'missing'}">${ans(i.id).note?.trim() ? esc(ans(i.id).note) : 'Gerekçe yazılmamış.'}</div>
-      ${photosHTML(i.id)}
-    </div>`).join('');
-
-  const lists = inspLists(cur);
+  const ilvTum = ilvAll(cur);
+  const lists = inspLists(cur).filter(l => !needsLevel(cur, l) && listSections(cur, l).some(sec => sec.items.some(deg)));
   const multi = lists.length > 1;
-  const otherPhotos = items.filter(i => !['saglamaz', 'diger'].includes(ans(i.id).status) && (curPhotos[i.id] || []).length);
   const eksikGerekce = items.filter(i => ['saglamaz', 'diger'].includes(ans(i.id).status) && !ans(i.id).note?.trim()).length;
-  const ilv = ilvAll(cur);
+  const ilv = ilvTum.filter(x => x.status);
   const ilvNo = ilv.filter(x => x.status === 'saglamaz');
-  const ilvBos = ilv.filter(x => !x.status).length;
+  const ilvBos = ilvTum.filter(x => !x.status).length;
   const ilvEksik = ilvNo.filter(x => !x.note?.trim()).length;
-  const ilvName = x => `İlave husus ${x.n}${multi ? ` (${esc(listShort(x.liste))})` : ''}`;
-  const ilvFinding = x => `
-    <div class="finding saglamaz ilv">
-      <b>${ilvName(x)}</b> ${tag('saglamaz')}
-      <div class="q"><b>${esc(x.baslik?.trim() || 'Başlıksız')}</b></div>
-      <div class="why ${x.note?.trim() ? '' : 'missing'}">${x.note?.trim() ? esc(x.note) : 'Açıklama yazılmamış.'}</div>
-      ${photosHTML(x.id)}
-    </div>`;
-  const ilvList = l => { const arr = ilv.filter(x => x.liste === l); return arr.length ? `
-      <h3 class="ilv-rh">İlave hususlar</h3>
-      ${arr.map(x => `<div class="rilv ${x.status || 'bos'}">
-        <div class="rilv-h"><b>${x.n}. ${esc(x.baslik?.trim() || 'Başlıksız')}</b> ${tag(x.status)}</div>
-        ${x.note?.trim() ? `<div class="why">${esc(x.note)}</div>` : ''}
-        ${x.status === 'saglamaz' ? ((curPhotos[x.id] || []).length ? '<div class="muted small">Fotoğrafları 4. bölümde.</div>' : '') : photosHTML(x.id)}
-      </div>`).join('')}` : ''; };
+  // İlave hususlar: denetçinin kendi soruları; tüm sekmelerdekiler tek başlık altında, soru gibi
+  const ilvSekmeli = inspLists(cur).length > 1;
+  const ilvTablo = () => `<table class="all">
+        <tr><th>No</th><th>Husus</th><th>Durum</th></tr>
+        ${ilv.map((x, k) => `<tr><td>İ.${k + 1}</td><td><b>${esc(x.baslik?.trim() || 'Başlıksız')}</b>${ilvSekmeli ? `<div class="muted small">${esc(listShort(x.liste))} sekmesi</div>` : ''}${x.note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(x.note)}</div>` : ''}</td><td>${tag(x.status)}</td></tr>${(curPhotos[x.id] || []).length ? `<tr class="rph"><td colspan="3">${photosHTML(x.id)}</td></tr>` : ''}`).join('')}
+      </table>`;
 
   const listStats = l => { const c = { saglar: 0, saglamaz: 0, aranmaz: 0, diger: 0, bos: 0, total: 0 };
     for (const i of listSections(cur, l).flatMap(x => x.items)) { c.total++; const st = ans(i.id).status; st ? c[st]++ : c.bos++; } return c; };
@@ -906,7 +892,7 @@ function viewReport() {
     <a class="btn" href="#/d/${cur.id}">Listeye dön</a>
   </div>
   ${s.bos || eksikGerekce || ilvBos || ilvEksik ? `<div class="alert noprint">
-    ${s.bos ? `${s.bos} madde henüz değerlendirilmedi. ` : ''}${eksikGerekce ? `${eksikGerekce} “Sağlamıyor/Diğer” maddesinde gerekçe eksik. ` : ''}${ilvBos ? `${ilvBos} ilave hususta Sağlıyor/Sağlamıyor seçilmedi. ` : ''}${ilvEksik ? `${ilvEksik} “Sağlamıyor” ilave hususta açıklama eksik.` : ''}</div>` : ''}
+    ${s.bos ? `${s.bos} madde henüz değerlendirilmedi; bunlar raporda yer almaz.${gizliIz ? ` (${gizliIz} tanesinde not veya fotoğraf var.)` : ''} ` : ''}${eksikGerekce ? `${eksikGerekce} “Sağlamıyor/Diğer” maddesinde gerekçe eksik. ` : ''}${ilvBos ? `${ilvBos} ilave hususta Sağlıyor/Sağlamıyor seçilmedi. ` : ''}${ilvEksik ? `${ilvEksik} “Sağlamıyor” ilave hususta açıklama eksik.` : ''}</div>` : ''}
   <div class="report">
     <h1>TURİZM TESİSİ DENETİM RAPORU</h1>
     <div class="sub">${esc(lists.map(l => listTitle(cur, l)).join(' • '))}</div>
@@ -926,31 +912,24 @@ function viewReport() {
     <table class="sum">
       <tr><th>Durum</th><th>Madde</th><th>Oran</th></tr>
       ${ORDER.map(k => `<tr><td>${tag(k)}</td><td>${s[k]}</td><td>${pct(s[k])}</td></tr>`).join('')}
-      ${s.bos ? `<tr><td>${tag()}</td><td>${s.bos}</td><td>${pct(s.bos)}</td></tr>` : ''}
-      <tr><th>Toplam</th><th>${s.total}</th><th></th></tr>
+      <tr><th>Toplam</th><th>${s.done}</th><th></th></tr>
     </table>
     ${multi ? `<table class="lsum" style="margin-top:10px">
-      <tr><th>Ana başlık</th><th>Sağlıyor</th><th>Sağlamıyor</th><th>Aranmaz</th><th>Diğer</th><th>Değ. edilmedi</th></tr>
-      ${lists.map(l => { const c = listStats(l); return `<tr><td>${esc(listTitle(cur, l))}</td><td>${c.saglar}</td><td>${c.saglamaz}</td><td>${c.aranmaz}</td><td>${c.diger}</td><td>${c.bos}</td></tr>`; }).join('')}
+      <tr><th>Ana başlık</th>${ORDER.map(k => `<th>${STATUS[k].label}</th>`).join('')}</tr>
+      ${lists.map(l => { const c = listStats(l); return `<tr><td>${esc(listTitle(cur, l))}</td>${ORDER.map(k => `<td data-l="${STATUS[k].label}">${c[k]}</td>`).join('')}</tr>`; }).join('')}
     </table>` : ''}
-    ${ilv.length ? `<p>İlave hususlar: <b>${ilv.length}</b> (${ilv.filter(x => x.status === 'saglar').length} sağlıyor, <b style="color:var(--no)">${ilvNo.length} sağlamıyor</b>${ilvBos ? `, ${ilvBos} değerlendirilmedi` : ''}).</p>` : ''}
+    ${ilv.length ? `<p>İlave hususlar: <b>${ilv.length}</b> (${ilv.filter(x => x.status === 'saglar').length} sağlıyor, <b style="color:var(--no)">${ilvNo.length} sağlamıyor</b>).</p>` : ''}
     ${uyum !== null ? `<p>Aranan şartlar içinde uygunluk oranı: <b>%${uyum}</b> (${s.saglar} / ${degerlendirilen}; “Aranmaz” ve “Diğer” hariç).</p>` : ''}
 
-    <h2>4. Sağlanmayan şartlar: gerekçe ve fotoğraflar</h2>
-    ${(findings('saglamaz') + ilvNo.map(ilvFinding).join('')) || '<p class="muted">Sağlanmayan şart tespit edilmemiştir.</p>'}
-
-    ${s.diger ? `<h2>5. “Diğer” olarak değerlendirilen maddeler</h2>${findings('diger')}` : ''}
-
-    <h2>${s.diger ? 6 : 5}. Madde madde değerlendirme</h2>
-    ${lists.map(l => (multi ? `<div class="lh">${esc(listTitle(cur, l))}</div>` : '') + (needsLevel(cur, l) ? '<p class="muted">Sınıf seçilmediği için bu listede değerlendirme yapılmamıştır.</p>' : '') + listSections(cur, l).map(sec => `
+    <h2>4. Madde madde değerlendirme</h2>
+    ${lists.map(l => (multi ? `<div class="lh">${esc(listTitle(cur, l))}</div>` : '') + listSections(cur, l).filter(sec => sec.items.some(deg)).map(sec => `
       <h3>${esc(secLabel(sec))} – ${esc(sec.baslik)}</h3>
       <table class="all">
         <tr><th>No</th><th>Şart</th><th>Durum</th></tr>
-        ${sec.items.map(i => `<tr><td>${i.no}</td><td>${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>`).join('')}
-      </table>`).join('') + ilvList(l)).join('')}
+        ${sec.items.filter(deg).map(i => `<tr><td>${i.no}</td><td>${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>${(curPhotos[i.id] || []).length ? `<tr class="rph"><td colspan="3">${photosHTML(i.id)}</td></tr>` : ''}`).join('')}
+      </table>`).join('')).join('')}
 
-    ${otherPhotos.length ? `<h2>${s.diger ? 7 : 6}. Diğer fotoğraflar</h2>
-      ${otherPhotos.map(i => `<div style="break-inside:avoid"><b>${noLabel(i.no)}</b> ${tag(ans(i.id).status)}${photosHTML(i.id)}</div>`).join('<br>')}` : ''}
+    ${ilv.length ? `<h2>5. İlave hususlar</h2>${ilvTablo()}` : ''}
 
     <h2>Genel değerlendirme ve sonuç</h2>
     <div class="gd-edit noprint"><textarea id="genel" placeholder="Denetim sonucuna ilişkin genel değerlendirmenizi yazın…">${esc(cur.genel)}</textarea></div>
