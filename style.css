@@ -250,3 +250,14 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .tt-ta{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;resize:vertical}
 .tt-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 @media print{.tutanak li{border-left:0;padding-left:0;text-align:justify}}
+
+/* Giriş şifresi ekranı (sw v13) */
+html.kilitli body>*:not(.kilit){display:none!important}
+.kilit{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(160deg,#0f4c5c,#0b3a47)}
+.kilit-kutu{background:var(--card);border-radius:16px;padding:26px 22px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25);border-top:5px solid var(--accent)}
+.kilit-kutu h1{margin:0;font-size:20px;color:var(--brand)}
+.kilit-kutu p{margin:0}
+.kilit-simge{width:64px;height:64px;margin:0 auto;border-radius:14px}
+.kilit-kutu input{padding:12px;border:1px solid var(--line);border-radius:10px;font-size:17px;text-align:center}
+.kilit-kutu input:focus{outline:2px solid var(--accent);border-color:var(--accent)}
+.kilit-hata{color:var(--no);font-weight:600}
