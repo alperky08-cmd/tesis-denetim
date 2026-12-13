@@ -79,13 +79,16 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .addmenu button span{font-size:12px;color:var(--muted)}
 
 /* Bölümler */
-.sec{margin-bottom:14px}
-.sec-h{display:flex;align-items:center;gap:8px;font-size:15px;margin:16px 2px 8px;cursor:pointer;user-select:none}
-.sec-h .t{flex:1}
-.sec-h .c{font-size:12px;font-weight:600;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 8px}
-.sec-h::before{content:"▾";color:var(--muted)}
-.sec.closed .sec-h::before{content:"▸"}
-.sec.closed .sec-body{display:none}
+/* Her madde başlığı ve İlave hususlar ayrı, açılır kapanır bir kart */
+.fold{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:0 0 12px;box-shadow:0 1px 3px rgba(15,76,92,.10);overflow:hidden}
+.fold-h{display:flex;align-items:center;gap:10px;font-size:15px;line-height:1.35;margin:0;padding:13px 12px 13px 10px;border-left:6px solid var(--accent);cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+.fold-h .t{flex:1}
+.fold-h .c{flex:none;font-size:12px;font-weight:600;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.fold-h::before{content:"";flex:none;width:8px;height:8px;margin:0 2px 0 4px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translate(-2px,-2px)}
+.fold.closed .fold-h::before{transform:rotate(-45deg)}
+.fold:not(.closed) .fold-h{background:#f3f7f7;border-bottom:1px solid var(--line)}
+.fold-body{padding:10px 8px 2px;background:#f7fafa}
+.fold.closed .fold-body{display:none}
 
 /* Madde kartı */
 .item{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:10px}
@@ -194,9 +197,9 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 }
 
 /* İlave hususlar */
-.ilv-sec{margin:18px 0 14px;padding-top:12px;border-top:2px dashed var(--line)}
-.ilv-h{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 2px 8px}
-.ilv-h .c{font-size:12px;font-weight:600;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.ilv-sec{margin-top:20px}
+.ilv-sec .fold-h{border-left-color:var(--brand)}
+.ilv-sec .fold-body{padding-bottom:10px}
 .item.ilave{border-style:solid;border-color:#c9d6e8;background:#fbfcfe}
 .item.ilave.st-saglar{border-left-color:var(--ok)}
 .item.ilave.st-saglamaz{border-left-color:var(--no);background:#fff8f7}
@@ -219,8 +222,7 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .chip.on{background:var(--accent);color:#1d1300;border-color:var(--accent);font-weight:600}
 .tab.on{background:#fff;color:var(--brand);box-shadow:inset 0 -4px 0 var(--accent)}
 .item-head .no{background:var(--brand);color:#fff}
-.sec-h{color:var(--brand)}
-.sec-h .t{border-left:4px solid var(--accent);padding-left:8px}
+.fold-h{color:var(--brand)}
 /* Cevaplanan kart durum rengine boyanır, Sağlamıyor kalın kırmızı çerçeveli */
 .item{border-left-width:7px}
 .item.st-saglar,.item.ilave.st-saglar{background:var(--ok-bg)}

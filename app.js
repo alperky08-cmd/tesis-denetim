@@ -65,6 +65,9 @@ let query = '';          // soru arama metni
 let searchOpen = false;  // arama kutusu açık mı (yer kazanmak için varsayılan kapalı)
 let tab = null;          // açık sekme (kontrol listesi id'si)
 const openNotes = new Set();
+// Açık bölüm başlıkları ("sekme|madde" ya da "sekme|ilave"); varsayılan hepsi kapalı
+const openSecs = new Set();
+const secOpenKey = k => `${tab}|${k}`;
 
 /* ---------- Kontrol listeleri (ana başlıklar / sekmeler) ---------- */
 // Eski kayıtlarda bölümlerde "liste" alanı yoktur; o bölümler denetimin ilk listesine aittir.
@@ -221,7 +224,7 @@ async function route() {
     const insp = await DB.get('inspections', p[1]);
     if (!insp) { location.hash = '#/'; return; }
     progs = await DB.all('programs');
-    if (!cur || cur.id !== insp.id) { openNotes.clear(); filter = 'all'; query = ''; searchOpen = false; tab = null; await loadPhotos(insp.id); }
+    if (!cur || cur.id !== insp.id) { openNotes.clear(); openSecs.clear(); filter = 'all'; query = ''; searchOpen = false; tab = null; await loadPhotos(insp.id); }
     cur = insp;
     if (p[2] === 'bilgi') return viewInfo(cur);
     if (p[2] === 'rapor') return viewReport();
@@ -465,7 +468,7 @@ async function submitInfo(form) {
       sections: tpls.flatMap(buildSections),
       answers: {}, genel: ''
     };
-    curPhotos = {}; openNotes.clear(); filter = 'all'; query = ''; tab = null;
+    curPhotos = {}; openNotes.clear(); openSecs.clear(); filter = 'all'; query = ''; tab = null;
   } else if (CHECKLISTS.length > 1 && !setLists(lists)) return;
   Object.assign(cur, { tesis, tarih: f.tarih, neden: f.neden, denetciler: f.denetciler });
   if (f.programId && f.programId !== '-') cur.programId = f.programId; else delete cur.programId;
@@ -525,11 +528,13 @@ function ilvHTML(x, n) {
 }
 function ilvBlockHTML() {
   const arr = ilvOf(cur, tab);
-  return `<section class="ilv-sec" id="ilvSec">
-      ${arr.length ? `<h2 class="ilv-h">İlave hususlar <span class="c">${arr.length}</span></h2>` : ''}
-      <div id="ilvList">${arr.map((x, i) => ilvHTML(x, i + 1)).join('')}</div>
-      <button type="button" class="btn block ilv-add" data-ilv-add>+ İlave husus ekle</button>
-      <p class="muted small ilv-hint">Listede olmayan ama gerekli gördüğünüz durumları not ve fotoğrafla ekleyin; raporda bu sekmenin sonunda yer alır.</p>
+  return `<section class="fold ilv-sec${openSecs.has(secOpenKey('ilave')) ? '' : ' closed'}" id="ilvSec" data-fold="ilave">
+      <h2 class="fold-h" role="button" aria-expanded="${openSecs.has(secOpenKey('ilave'))}"><span class="t">İlave hususlar</span><span class="c">${arr.length}</span></h2>
+      <div class="fold-body">
+        <div id="ilvList">${arr.map((x, i) => ilvHTML(x, i + 1)).join('')}</div>
+        <button type="button" class="btn block ilv-add" data-ilv-add>+ İlave husus ekle</button>
+        <p class="muted small ilv-hint">Listede olmayan ama gerekli gördüğünüz durumları not ve fotoğrafla ekleyin; raporda bu sekmenin sonunda yer alır.</p>
+      </div>
     </section>`;
 }
 function rerenderIlvBlock() {
@@ -611,9 +616,9 @@ function renderTab() {
   $('#app').innerHTML = (sc ? `<div class="lvl-bar"><label for="lvlSel">${esc(sc.etiket || sc.soru)}</label>
       <select id="lvlSel" data-level-sel>${sc.secenekler.map(([v, l]) => `<option value="${v}" ${v === lv ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>` : '') +
     listSections(cur, tab).map(s => `
-    <section class="sec" data-sec="${esc(secKey(s))}">
-      <h2 class="sec-h"><span class="t">${esc(secLabel(s))} – ${esc(s.baslik)}</span><span class="c"></span></h2>
-      <div class="sec-body">${s.items.map(itemHTML).join('')}</div>
+    <section class="sec fold closed" data-sec="${esc(secKey(s))}" data-fold="${esc(secKey(s))}">
+      <h2 class="fold-h" role="button" aria-expanded="false"><span class="t">${esc(secLabel(s))} – ${esc(s.baslik)}</span><span class="c"></span></h2>
+      <div class="fold-body">${s.items.map(itemHTML).join('')}</div>
     </section>`).join('') + `
     ${ilvBlockHTML()}
     <div class="empty" id="noMatch" hidden></div>
@@ -659,8 +664,6 @@ function applyFilter() {
     }
     sec.hidden = vis === 0; if (vis) any = true;
     found += vis;
-    // Arama yapılırken kapalı bölümler de açılır, böylece bulunan sorular görünür.
-    if (query.trim() && vis) sec.classList.remove('closed');
   }
   // İlave hususlar da filtre ve aramaya uyar; ekleme düğmesi yalnızca filtresiz görünümde
   const searching = filter !== 'all' || !!query.trim();
@@ -673,6 +676,8 @@ function applyFilter() {
     if (ilvVis) any = true;
     found += searching ? ilvVis : 0;
   }
+  // Filtre ya da arama varken uyan başlıklar kendiliğinden açılır; Tümü'ne dönünce kullanıcının açıp kapadığı hâl geri gelir.
+  for (const f of $$('.fold')) setFold(f, searching ? !f.hidden : openSecs.has(secOpenKey(f.dataset.fold)));
   const others = inspLists(cur).filter(l => l !== tab).map(l => [l, tabMatches(l)]).filter(([, n]) => n);
   const nm = $('#noMatch');
   if (nm) {
@@ -684,6 +689,11 @@ function applyFilter() {
   const otherN = others.reduce((a, [, n]) => a + n, 0);
   if (sum && query.trim()) sum.textContent = `${found} madde bulundu` + (otherN ? ` (diğer sekmede ${otherN})` : '');
   updateTabCounts();
+}
+
+function setFold(f, open) {
+  f.classList.toggle('closed', !open);
+  $('.fold-h', f)?.setAttribute('aria-expanded', open);
 }
 
 // Büyüteçle arama kutusunu aç/kapat; kapatınca arama da temizlenir
@@ -1004,6 +1014,7 @@ document.addEventListener('click', async e => {
   if (t.closest('[data-ilv-add]') && cur) {
     const x = { id: 'ilv-' + uid() };
     ((cur.ilave ||= {})[tab] ||= []).push(x);
+    openSecs.add(secOpenKey('ilave'));
     scheduleSave(); rerenderIlvBlock();
     $(`.item[data-ilv="${x.id}"] [data-ilv-baslik]`)?.focus();
     return;
@@ -1086,8 +1097,13 @@ document.addEventListener('click', async e => {
   if (ch) { filter = ch.dataset.filter; applyFilter(); window.scrollTo(0, 0); return; }
   if (t.closest('#qToggle')) { toggleSearch(); return; }
   if (t.closest('#qClear')) { $('#q').value = ''; setQuery(''); $('#q').focus(); return; }
-  const sh = t.closest('.sec-h');
-  if (sh) { sh.parentElement.classList.toggle('closed'); return; }
+  const sh = t.closest('.fold-h');
+  if (sh) {
+    const f = sh.parentElement, open = f.classList.contains('closed'), k = secOpenKey(f.dataset.fold);
+    setFold(f, open);
+    if (open) openSecs.add(k); else openSecs.delete(k);
+    return;
+  }
 
   const lb = t.closest('[data-lb]');
   if (lb?.dataset.lb === 'save') { if (lbPhoto) savePhoto(lbPhoto); return; }
