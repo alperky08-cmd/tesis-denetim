@@ -27,13 +27,15 @@ function toast(msg, ms = 2200) {
 const DB = (() => {
   let dbp;
   const open = () => dbp || (dbp = new Promise((res, rej) => {
-    const r = indexedDB.open('tesis-denetim', 1);
+    // Sürüm 2: denetim programları (klasörler) deposu eklendi; eski kayıtlara dokunulmaz.
+    const r = indexedDB.open('tesis-denetim', 2);
     r.onupgradeneeded = () => {
-      const d = r.result;
-      d.createObjectStore('inspections', { keyPath: 'id' });
-      d.createObjectStore('photos', { keyPath: 'id' }).createIndex('insp', 'inspId');
+      const d = r.result, has = n => d.objectStoreNames.contains(n);
+      if (!has('inspections')) d.createObjectStore('inspections', { keyPath: 'id' });
+      if (!has('photos')) d.createObjectStore('photos', { keyPath: 'id' }).createIndex('insp', 'inspId');
+      if (!has('programs')) d.createObjectStore('programs', { keyPath: 'id' });
     };
-    r.onsuccess = () => res(r.result);
+    r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };
     r.onerror = () => rej(r.error);
   }));
   const run = async (store, mode, fn) => {
@@ -206,10 +208,19 @@ async function route() {
   await saveNow();
   const p = (location.hash.slice(1) || '/').split('/').filter(Boolean);
   window.scrollTo(0, 0);
-  if (p[0] === 'yeni') { cur = null; return viewInfo(null); }
+  if (p[0] === 'yeni') { cur = null; progs = await DB.all('programs'); return viewInfo(null, p[1]); }
+  if (p[0] === 'p' && p[1]) {
+    cur = null; progs = await DB.all('programs');
+    if (p[1] === 'yeni') return viewProgForm(null);
+    const pr = progById(p[1]);
+    if (p[1] !== '-' && !pr) { location.hash = '#/'; return; }
+    if (p[2] === 'duzenle' && pr) return viewProgForm(pr);
+    return viewProgram(pr);
+  }
   if (p[0] === 'd' && p[1]) {
     const insp = await DB.get('inspections', p[1]);
     if (!insp) { location.hash = '#/'; return; }
+    progs = await DB.all('programs');
     if (!cur || cur.id !== insp.id) { openNotes.clear(); filter = 'all'; query = ''; searchOpen = false; tab = null; await loadPhotos(insp.id); }
     cur = insp;
     if (p[2] === 'bilgi') return viewInfo(cur);
@@ -220,29 +231,62 @@ async function route() {
   return viewHome();
 }
 
+/* ---------- Denetim programları (klasörler) ----------
+   programs deposu: { id, ad, baslangic: 'YYYY-MM-DD', created, updated }.
+   Denetimde insp.programId; yoksa ya da program bulunamazsa "Programsız denetimler"de görünür. */
+let progs = [];          // son yüklenen programlar
+let homeQuery = '';      // ana sayfadaki tesis arama metni
+const progById = id => progs.find(p => p.id === id) || null;
+const progOfInsp = i => progById(i.programId);
+const progBack = i => `#/p/${progOfInsp(i)?.id || '-'}`;
+const progYear = p => (p.baslangic || '').slice(0, 4) || '—';
+const progSort = (a, b) => (a.baslangic || '').localeCompare(b.baslangic || '') || a.created - b.created;
+const inspSort = (a, b) => (b.tarih || '').localeCompare(a.tarih || '') || b.updated - a.updated;
+// Yılların açık/kapalı durumu cihazda hatırlanır; ilk açılışta yalnızca en yeni yıl açık gelir.
+const yilDurum = () => { try { return JSON.parse(localStorage.getItem('tdYillar')) || {}; } catch { return {}; } };
+function progOptions(sel) {
+  const list = [...progs].sort(progSort).reverse();
+  return `<option value="-"${sel ? '' : ' selected'}>Programsız</option>` +
+    list.map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>${esc(p.ad)} (${fmtDate(p.baslangic)})</option>`).join('');
+}
+
+function inspCard(i, showProg) {
+  const s = stats(i), pct = Math.round(s.done / s.total * 100);
+  s.saglamaz += ilvAll(i).filter(x => x.status === 'saglamaz').length;
+  const pr = showProg ? progOfInsp(i) : null;
+  return `<div class="card insp" data-insp="${i.id}">
+    ${showProg ? `<div class="insp-prog">📁 ${esc(pr ? pr.ad : 'Programsız denetimler')}</div>` : ''}
+    <h3>${highlightHome(i.tesis.ad)}</h3>
+    <div class="meta">${esc([i.tesis.tur, i.tesis.sinif, [i.tesis.ilce, i.tesis.il].filter(Boolean).join(' / ')].filter(Boolean).join(' • '))}<br>
+      Denetim: ${fmtDate(i.tarih)} • ${s.done}/${s.total} madde${s.saglamaz ? ` • <b style="color:var(--no)">${s.saglamaz} sağlamıyor</b>` : ''}</div>
+    <div class="minibar"><span style="width:${pct}%"></span></div>
+    <div class="row">
+      <a class="btn sm primary" href="#/d/${i.id}">Devam et</a>
+      <a class="btn sm" href="#/d/${i.id}/rapor">Rapor</a>
+      <a class="btn sm" href="#/d/${i.id}/bilgi">Düzenle</a>
+      <button class="btn sm" data-export="${i.id}">Yedekle / Paylaş</button>
+      <button class="btn sm" data-move="${i.id}">Taşı</button>
+      <button class="btn sm danger" data-delete="${i.id}">Sil</button>
+    </div>
+    <div class="move" hidden>
+      <label class="small muted">Taşınacak program</label>
+      <div class="row"><select data-move-sel="${i.id}">${progOptions(i.programId && progOfInsp(i) ? i.programId : '')}</select>
+      <button class="btn sm" data-move-cancel>Vazgeç</button></div>
+    </div>
+  </div>`;
+}
+function highlightHome(text) { const q = query; query = homeQuery; const h = highlight(text || ''); query = q; return h; }
+const homeMatch = i => { const w = norm(homeQuery).split(/\s+/).filter(Boolean); const h = norm(`${i.tesis.ad} ${i.tesis.il} ${i.tesis.ilce}`); return w.every(x => h.includes(x)); };
+
 /* ---------- Ana sayfa ---------- */
+let homeInsps = [];
 async function viewHome() {
   setHeader('Tesis Denetim', null);
-  const list = (await DB.all('inspections')).sort((a, b) => b.updated - a.updated);
-  const cards = list.map(i => {
-    const s = stats(i), pct = Math.round(s.done / s.total * 100);
-    s.saglamaz += ilvAll(i).filter(x => x.status === 'saglamaz').length;
-    return `<div class="card insp">
-      <h3>${esc(i.tesis.ad)}</h3>
-      <div class="meta">${esc([i.tesis.tur, i.tesis.sinif, [i.tesis.ilce, i.tesis.il].filter(Boolean).join(' / ')].filter(Boolean).join(' • '))}<br>
-        Denetim: ${fmtDate(i.tarih)} • ${s.done}/${s.total} madde${s.saglamaz ? ` • <b style="color:var(--no)">${s.saglamaz} sağlamıyor</b>` : ''}</div>
-      <div class="minibar"><span style="width:${pct}%"></span></div>
-      <div class="row">
-        <a class="btn sm primary" href="#/d/${i.id}">Devam et</a>
-        <a class="btn sm" href="#/d/${i.id}/rapor">Rapor</a>
-        <button class="btn sm" data-export="${i.id}">Yedekle / Paylaş</button>
-        <button class="btn sm danger" data-delete="${i.id}">Sil</button>
-      </div>
-    </div>`;
-  }).join('');
+  [progs, homeInsps] = await Promise.all([DB.all('programs'), DB.all('inspections')]);
   $('#app').innerHTML = `
-    <a class="btn primary block" href="#/yeni" style="margin-bottom:12px">+ Yeni denetim başlat</a>
-    ${cards || '<div class="empty">Henüz kayıtlı denetim yok.<br>“Yeni denetim başlat” ile başlayın.</div>'}
+    <div class="search home-search"><input type="search" id="homeQ" placeholder="Tesis adıyla ara (tüm programlarda)" value="${esc(homeQuery)}" autocomplete="off" enterkeyhint="search"><button type="button" id="homeQClear" aria-label="Temizle" ${homeQuery ? '' : 'hidden'}>×</button></div>
+    <a class="btn primary block" href="#/p/yeni" style="margin:10px 0 12px">+ Yeni denetim programı oluştur</a>
+    <div id="homeList"></div>
     <div class="card small muted">
       Kayıtlar ve fotoğraflar yalnızca bu cihazda tutulur, internet olmadan da çalışır.
       Cihaz değiştirmeden önce ya da tarayıcı verilerini silmeden önce “Yedekle” ile dosya alın.
@@ -250,16 +294,106 @@ async function viewHome() {
         <label class="btn sm">Yedekten geri yükle<input type="file" accept=".json,application/json" id="importFile" hidden></label>
       </div>
     </div>`;
+  renderHomeList();
+}
+
+function renderHomeList() {
+  const box = $('#homeList'); if (!box) return;
+  if (homeQuery.trim()) {
+    const hits = homeInsps.filter(homeMatch).sort(inspSort);
+    box.innerHTML = `<div class="small muted" style="margin:0 2px 8px">${hits.length} denetim bulundu</div>` +
+      (hits.map(i => inspCard(i, true)).join('') || '<div class="empty">Bu adla bir denetim bulunamadı.</div>');
+    return;
+  }
+  const say = {}; let programsiz = 0;
+  for (const i of homeInsps) { if (progOfInsp(i)) say[i.programId] = (say[i.programId] || 0) + 1; else programsiz++; }
+  const yillar = {};
+  for (const p of [...progs].sort(progSort)) (yillar[progYear(p)] ||= []).push(p);
+  const yilList = Object.keys(yillar).sort().reverse(), durum = yilDurum();
+  const html = yilList.map((y, n) => {
+    const acik = durum[y] ?? n === 0;
+    return `<section class="yil${acik ? '' : ' closed'}" data-yil="${esc(y)}">
+      <button type="button" class="yil-h" aria-expanded="${acik}"><span class="t">${esc(y)}</span><span class="c">${yillar[y].length} program</span></button>
+      <div class="yil-body">${yillar[y].map(p => progCard(p, say[p.id] || 0)).join('')}</div>
+    </section>`;
+  }).join('');
+  const ps = programsiz ? `<a class="card pcard progsiz" href="#/p/-"><span class="prog-ic">🗂️</span><span class="prog-tx"><b>Programsız denetimler</b><span class="small muted">${programsiz} denetim • bir programa taşıyabilirsiniz</span></span><span class="prog-ok">›</span></a>` : '';
+  box.innerHTML = html + ps || '<div class="empty">Henüz denetim programı yok.<br>“Yeni denetim programı oluştur” ile başlayın,<br>tesis denetimlerini programın içinden başlatın.</div>';
+}
+const progCard = (p, n) => `<a class="card pcard" href="#/p/${p.id}"><span class="prog-ic">📁</span><span class="prog-tx"><b>${esc(p.ad)}</b><span class="small muted">Başlangıç: ${fmtDate(p.baslangic)} • ${n} denetim</span></span><span class="prog-ok">›</span></a>`;
+
+/* ---------- Program sayfası ---------- */
+async function viewProgram(pr) {
+  const list = (await DB.all('inspections')).filter(i => pr ? i.programId === pr.id : !progOfInsp(i)).sort(inspSort);
+  setHeader(pr ? pr.ad : 'Programsız denetimler', '#/', pr ? `<a class="hbtn" href="#/p/${pr.id}/duzenle">✎ Düzenle</a>` : '');
+  $('#app').innerHTML = `
+    <div class="prog-info small muted">${pr ? `Başlangıç: <b>${fmtDate(pr.baslangic)}</b> • ` : 'Bir programa bağlı olmayan denetimler. “Taşı” ile programa alabilirsiniz. • '}${list.length} denetim</div>
+    <a class="btn primary block" href="#/yeni/${pr ? pr.id : ''}" style="margin-bottom:12px">+ Yeni denetim başlat</a>
+    ${list.map(i => inspCard(i, false)).join('') || '<div class="empty">Bu programda henüz denetim yok.<br>“Yeni denetim başlat” ile tesis denetimi ekleyin.</div>'}
+    ${pr ? `<button type="button" class="btn danger block" data-prog-del="${pr.id}" style="margin-top:20px">Programı sil</button>` : ''}`;
+}
+
+function viewProgForm(pr) {
+  setHeader(pr ? 'Programı düzenle' : 'Yeni denetim programı', pr ? `#/p/${pr.id}` : '#/');
+  $('#app').innerHTML = `
+  <form class="card form" id="progForm" autocomplete="off">
+    <label>Program adı <span class="req">*</span></label>
+    <input name="ad" required placeholder="ör. 2027 Antalya kış dönemi denetimleri" value="${esc(pr?.ad)}">
+    <label>Başlangıç tarihi <span class="req">*</span> <span class="muted small">(gün, ay, yıl)</span></label>
+    <input type="date" name="baslangic" required value="${esc(pr?.baslangic || today())}">
+    <p class="small muted" style="margin:10px 0 0">Programlar ana sayfada başlangıç yılına göre klasörlenir ve tarih sırasıyla dizilir.</p>
+    <button class="btn primary block" style="margin-top:16px">${pr ? 'Kaydet' : 'Programı oluştur'}</button>
+  </form>`;
+  $('#progForm [name=ad]').focus();
+}
+
+async function submitProg(form) {
+  const f = Object.fromEntries(new FormData(form));
+  const id = location.hash.split('/')[2];
+  const old = id !== 'yeni' ? progById(id) : null;
+  const pr = old ? { ...old } : { id: uid(), created: Date.now() };
+  Object.assign(pr, { ad: f.ad.trim(), baslangic: f.baslangic, updated: Date.now() });
+  if (!pr.ad || !pr.baslangic) { toast('Program adı ve başlangıç tarihini girin.'); return; }
+  await DB.put('programs', pr);
+  // Yeni programın yılı ana sayfada açık gelsin
+  const d = yilDurum(); d[progYear(pr)] = true; localStorage.setItem('tdYillar', JSON.stringify(d));
+  if (old) { history.replaceState(null, '', `#/p/${pr.id}`); route(); }
+  else location.hash = `#/p/${pr.id}`;
+  toast(old ? 'Program kaydedildi.' : 'Program oluşturuldu.');
+}
+
+async function deleteProgram(id) {
+  const pr = progById(id); if (!pr) return;
+  const icinde = (await DB.all('inspections')).filter(i => i.programId === id);
+  const msg = `“${pr.ad}” programı silinecek.` + (icinde.length
+    ? `\n\nİçindeki ${icinde.length} denetim SİLİNMEYECEK, fotoğraflarıyla birlikte “Programsız denetimler” klasörüne taşınacak.`
+    : '\n\nProgramda denetim yok.') + '\n\nDevam edilsin mi?';
+  if (!confirm(msg)) return;
+  for (const i of icinde) { delete i.programId; await DB.put('inspections', i); }
+  await DB.del('programs', id);
+  location.hash = '#/';
+  toast(icinde.length ? `Program silindi, ${icinde.length} denetim “Programsız denetimler”e alındı.` : 'Program silindi.', 3500);
+}
+
+async function moveInspection(id, pid) {
+  const i = await DB.get('inspections', id); if (!i) return;
+  if (pid === '-') delete i.programId; else i.programId = pid;
+  await DB.put('inspections', i);
+  toast(`“${i.tesis.ad}” ${pid === '-' ? '“Programsız denetimler”e' : `“${progById(pid)?.ad}” programına`} taşındı.`, 3000);
+  route();
 }
 
 /* ---------- Tesis bilgileri formu ---------- */
-function viewInfo(insp) {
+function viewInfo(insp, yeniProg) {
   const t = insp?.tesis || {};
   const isNew = !insp;
-  setHeader(isNew ? 'Yeni denetim' : 'Tesis bilgileri', isNew ? '#/' : `#/d/${insp.id}`);
+  const pid = isNew ? (progById(yeniProg)?.id || '') : (progOfInsp(insp)?.id || '');
+  setHeader(isNew ? 'Yeni denetim' : 'Tesis bilgileri', isNew ? `#/p/${pid || '-'}` : `#/d/${insp.id}`);
   const inc = insp ? inspLists(insp) : [CHECKLISTS[0].id];
   $('#app').innerHTML = `
   <form class="card form" id="infoForm" autocomplete="off">
+    <label>Denetim programı</label>
+    <select name="programId">${progOptions(pid)}</select>
     ${CHECKLISTS.length > 1 ? `<label>Kontrol listeleri <span class="muted small">(her biri ayrı sekmede açılır; sonradan sekmelerden de açıp kapatabilirsiniz)</span></label>
       <div class="checks">${CHECKLISTS.map(c => `<label class="ck"><input type="checkbox" name="liste" value="${c.id}" ${inc.includes(c.id) ? 'checked' : ''}><span>${esc(c.ad)}</span></label>`).join('')}</div>` : ''}
     <label>Tesis adı <span class="req">*</span></label>
@@ -309,6 +443,7 @@ async function submitInfo(form) {
     curPhotos = {}; openNotes.clear(); filter = 'all'; query = ''; tab = null;
   } else if (CHECKLISTS.length > 1 && !setLists(lists)) return;
   Object.assign(cur, { tesis, tarih: f.tarih, neden: f.neden, denetciler: f.denetciler });
+  if (f.programId && f.programId !== '-') cur.programId = f.programId; else delete cur.programId;
   await saveNow();
   location.hash = `#/d/${cur.id}`;
 }
@@ -417,7 +552,7 @@ function viewChecklist() {
     ${closed.length ? `<button type="button" class="tab add" data-addmenu aria-expanded="false"><span class="tn">+ Sekme ekle</span></button>` : ''}
   </div>
   ${closed.length ? `<div class="addmenu" id="addMenu" hidden>${closed.map(c => `<button type="button" data-addlist="${c.id}"><b>+ ${esc(c.kisaAd || c.ad)}</b><span>${esc(c.ad)}</span></button>`).join('')}</div>` : ''}`;
-  setHeader(cur.tesis.ad, '#/',
+  setHeader(cur.tesis.ad, progBack(cur),
     `<button type="button" class="hbtn ico ${query ? 'act' : ''}" id="qToggle" aria-label="Soru ara" aria-expanded="${searchOpen || !!query}" title="Soru ara"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/></svg></button><a class="hbtn" href="#/d/${cur.id}/bilgi">Bilgiler</a><a class="hbtn" href="#/d/${cur.id}/rapor">Rapor</a>`,
     `<div class="prog-wrap">
        <div class="prog"><span id="progBar"></span></div>
@@ -809,7 +944,7 @@ async function exportInspection(id) {
   const insp = await DB.get('inspections', id);
   const photos = await DB.photosOf(id);
   const name = `denetim-${slug(insp.tesis.ad)}-${insp.tarih || today()}.json`;
-  const file = new File([JSON.stringify({ format: 'tesis-denetim', version: 1, inspection: insp, photos })], name, { type: 'application/json' });
+  const file = new File([JSON.stringify({ format: 'tesis-denetim', version: 1, inspection: insp, program: insp.programId ? await DB.get('programs', insp.programId) : undefined, photos })], name, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -827,10 +962,12 @@ async function importFile(file) {
     const exists = await DB.get('inspections', d.inspection.id);
     if (exists && !confirm(`“${exists.tesis.ad}” denetimi bu cihazda zaten var. Yedekteki haliyle değiştirilsin mi?`)) return;
     if (exists) for (const p of await DB.photosOf(exists.id)) await DB.del('photos', p.id);
+    // Yedekte programı varsa ve bu cihazda yoksa program da eklenir
+    if (d.program?.id && !(await DB.get('programs', d.program.id))) await DB.put('programs', d.program);
     await DB.put('inspections', d.inspection);
     for (const p of d.photos || []) await DB.put('photos', p);
     toast('Denetim geri yüklendi.');
-    viewHome();
+    route();
   } catch (e) { alert('Yedek yüklenemedi: ' + e.message); }
 }
 
@@ -839,7 +976,7 @@ async function deleteInspection(id) {
   if (!insp || !confirm(`“${insp.tesis.ad}” denetimi ve tüm fotoğrafları bu cihazdan kalıcı olarak silinecek. Emin misiniz?`)) return;
   for (const p of await DB.photosOf(id)) await DB.del('photos', p.id);
   await DB.del('inspections', id);
-  viewHome();
+  route();
 }
 
 /* ---------- Olaylar ---------- */
@@ -962,6 +1099,19 @@ document.addEventListener('click', async e => {
     return;
   }
 
+  const yh = t.closest('.yil-h');
+  if (yh) {
+    const sec = yh.parentElement, acik = sec.classList.toggle('closed') === false;
+    yh.setAttribute('aria-expanded', acik);
+    const d = yilDurum(); d[sec.dataset.yil] = acik; localStorage.setItem('tdYillar', JSON.stringify(d));
+    return;
+  }
+  if (t.closest('#homeQClear')) { homeQuery = ''; $('#homeQ').value = ''; $('#homeQClear').hidden = true; renderHomeList(); $('#homeQ').focus(); return; }
+  const mv = t.closest('[data-move]');
+  if (mv) { const c = mv.closest('.insp'); $('.move', c).hidden = false; $('select', c).focus(); return; }
+  if (t.closest('[data-move-cancel]')) { t.closest('.move').hidden = true; return; }
+  const pd = t.closest('[data-prog-del]');
+  if (pd) return deleteProgram(pd.dataset.progDel);
   const ex = t.closest('[data-export]');
   if (ex) return exportInspection(ex.dataset.export);
   const del = t.closest('[data-delete]');
@@ -982,6 +1132,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { setQuery(t.value); return; }
+  if (t.id === 'homeQ') { homeQuery = t.value; $('#homeQClear').hidden = !t.value; renderHomeList(); return; }
   if (t.matches('[data-ilv-baslik], [data-ilv-note]')) {
     const f = findIlv(t.closest('.item').dataset.ilv); if (!f) return;
     f.x[t.matches('[data-ilv-note]') ? 'note' : 'baslik'] = t.value;
@@ -1022,11 +1173,14 @@ document.addEventListener('change', e => {
     if (a.secim && !a.status) a.status = 'saglar';
     if (!a.status && !a.note && !a.secim) delete cur.answers[id];
     scheduleSave(); updateProgress(); rerenderItem(id);
+  } else if (t.matches('[data-move-sel]')) {
+    moveInspection(t.dataset.moveSel, t.value);
   } else if (t.id === 'importFile' && t.files[0]) importFile(t.files[0]);
 });
 
 // Arama kutusunda Enter klavyeyi kapatır (sonuçlar görünsün), Esc aramayı temizler
 document.addEventListener('keydown', e => {
+  if (e.target.id === 'homeQ' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); return; }
   if (e.target.id !== 'q') return;
   if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); window.scrollTo(0, 0); }
   else if (e.key === 'Escape') { e.target.blur(); toggleSearch(false); }
@@ -1034,6 +1188,7 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('submit', e => {
   if (e.target.id === 'infoForm') { e.preventDefault(); submitInfo(e.target); }
+  if (e.target.id === 'progForm') { e.preventDefault(); submitProg(e.target); }
 });
 
 // Uygulama arka plana alındığında (telefon kilitlenirken vb.) kaydet
