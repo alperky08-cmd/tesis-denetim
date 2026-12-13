@@ -288,3 +288,17 @@ html.kilitli body>*:not(.kilit){display:none!important}
 .insp-prog{font-size:12px;font-weight:600;color:var(--brand);margin-bottom:4px}
 .insp .move{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
 .insp .move select{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:16px}
+
+/* Rapor: madde fotoğrafı maddesinin hemen altında; dar ekranda başlık bazında özet kart düzeninde */
+.all tr.rph td{border-top:0;padding-top:0}
+.all tr.rph .rphotos{margin-top:0}
+@media screen and (max-width:600px){
+  .report{padding:14px 12px}
+  .lsum,.lsum tbody,.lsum tr,.lsum td{display:block;width:auto!important}
+  .lsum tr:first-child{display:none}
+  .lsum tr{border:1px solid #d5dae2;border-radius:6px;padding:8px 10px;margin-bottom:8px}
+  .lsum td{border:0!important;padding:0!important;text-align:left!important}
+  .lsum td:first-child{font-weight:700;margin-bottom:4px}
+  .lsum td:not(:first-child){display:inline-block;margin-right:12px;white-space:nowrap}
+  .lsum td:not(:first-child)::before{content:attr(data-l) ": ";color:var(--muted)}
+}
