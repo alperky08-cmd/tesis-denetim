@@ -263,6 +263,7 @@ function inspCard(i, showProg) {
     <div class="row">
       <a class="btn sm primary" href="#/d/${i.id}">Devam et</a>
       <a class="btn sm" href="#/d/${i.id}/rapor">Rapor</a>
+      <a class="btn sm" href="#/d/${i.id}/bilgi">Düzenle</a>
       <button class="btn sm" data-export="${i.id}">Yedekle / Paylaş</button>
       <button class="btn sm" data-move="${i.id}">Taşı</button>
       <button class="btn sm danger" data-delete="${i.id}">Sil</button>
@@ -324,7 +325,7 @@ const progCard = (p, n) => `<a class="card pcard" href="#/p/${p.id}"><span class
 /* ---------- Program sayfası ---------- */
 async function viewProgram(pr) {
   const list = (await DB.all('inspections')).filter(i => pr ? i.programId === pr.id : !progOfInsp(i)).sort(inspSort);
-  setHeader(pr ? pr.ad : 'Programsız denetimler', '#/', pr ? `<a class="hbtn" href="#/p/${pr.id}/duzenle">Düzenle</a>` : '');
+  setHeader(pr ? pr.ad : 'Programsız denetimler', '#/', pr ? `<a class="hbtn" href="#/p/${pr.id}/duzenle">✎ Düzenle</a>` : '');
   $('#app').innerHTML = `
     <div class="prog-info small muted">${pr ? `Başlangıç: <b>${fmtDate(pr.baslangic)}</b> • ` : 'Bir programa bağlı olmayan denetimler. “Taşı” ile programa alabilirsiniz. • '}${list.length} denetim</div>
     <a class="btn primary block" href="#/yeni/${pr ? pr.id : ''}" style="margin-bottom:12px">+ Yeni denetim başlat</a>
