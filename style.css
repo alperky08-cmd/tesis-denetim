@@ -261,3 +261,25 @@ html.kilitli body>*:not(.kilit){display:none!important}
 .kilit-kutu input{padding:12px;border:1px solid var(--line);border-radius:10px;font-size:17px;text-align:center}
 .kilit-kutu input:focus{outline:2px solid var(--accent);border-color:var(--accent)}
 .kilit-hata{color:var(--no);font-weight:600}
+
+/* Denetim programları (klasörler, sw v15) */
+.home-search{margin-top:0}
+.home-search input{border:1px solid var(--line)}
+.yil{margin-bottom:6px}
+.yil-h{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;padding:10px 2px 8px;font-size:17px;font-weight:700;color:var(--brand);cursor:pointer;text-align:left}
+.yil-h::before{content:"▾";color:var(--muted);font-size:14px;width:12px}
+.yil.closed .yil-h::before{content:"▸"}
+.yil.closed .yil-body{display:none}
+.yil-h .t{flex:1}
+.yil-h .c{font-size:12px;font-weight:600;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+a.pcard{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink);border-left:5px solid var(--accent);padding:12px 14px;margin-bottom:8px}
+a.pcard:active{background:#f6f8f8}
+a.pcard.progsiz{border-left-color:var(--na);margin-top:14px}
+.prog-ic{font-size:24px;line-height:1}
+.prog-tx{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.prog-tx b{font-size:16px;overflow-wrap:anywhere}
+.prog-ok{font-size:24px;color:var(--muted)}
+.prog-info{margin:2px 2px 10px}
+.insp-prog{font-size:12px;font-weight:600;color:var(--brand);margin-bottom:4px}
+.insp .move{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.insp .move select{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:16px}
