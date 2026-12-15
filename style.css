@@ -341,3 +341,4 @@ html.kilitli body>*:not(.kilit){display:none!important}
 .eh-grup-not{font-size:14px;margin-bottom:8px}
 .form .eh-grup label.ck{background:#fff}
 .eh-bilgi .tbtn{margin-top:8px}
+.form .eh-grup label{margin-top:0}
