@@ -1134,25 +1134,38 @@ function ehKart(d, k) {
   </div>`;
 }
 // Aynı tesis adına sahip kartlar tek denetimde toplanır (kart "Ayrı denetim" seçilmediyse)
+// Tesis adları benzer mi? ("Fatma Hanım Otel" ~ "Fatma Hanım Konağı"; otel/konak gibi tür sözcükleri sayılmaz)
+const EH_TUR = new Set(['otel', 'oteli', 'hotel', 'konak', 'konagi', 'pansiyon', 'pansiyonu', 'tesis', 'tesisi', 'tesisleri', 'apart', 'butik', 'motel', 'moteli', 'termal', 'resort', 'spa', 've']);
+const ehSozcuk = a => norm(a || '').replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length > 1 && !EH_TUR.has(w) && !/^\d+$/.test(w));
+function ehBenzer(a, b) {
+  const x = ehSozcuk(a), y = ehSozcuk(b);
+  if (!x.length || !y.length) return false;
+  const k = Math.min(x.length, y.length, 2);
+  return x.slice(0, k).join(' ') === y.slice(0, k).join(' ');
+}
+// Kartın gideceği denetim: d.birlestir elle seçildiyse o (-1 = yeni denetim), yoksa adı benzeyen ilk karta katılır
 function ehGruplar() {
-  const g = [], ilk = {};
+  const g = [];
   ehTaslak.forEach((d, k) => {
-    const a = norm(d.ad || '').replace(/\s+/g, ' ').trim();
-    if (!d.ayri && a && ilk[a] != null) g[k] = ilk[a];
-    else { g[k] = k; if (a && ilk[a] == null) ilk[a] = k; }
+    if (d.birlestir != null) { g[k] = d.birlestir < 0 || d.birlestir >= k ? k : g[d.birlestir]; return; }
+    const j = ehTaslak.findIndex((x, i) => i < k && g[i] === i && ehBenzer(x.ad, d.ad));
+    g[k] = j < 0 ? k : j;
   });
   return g;
 }
 function ehGrupNotlari() {
   const g = ehGruplar();
   for (const el of $$('[data-eh-grup]')) {
-    const k = +el.closest('.eh-kart').dataset.k, d = ehTaslak[k];
-    const es = ehTaslak.findIndex((x, j) => j < k && norm(x.ad || '').replace(/\s+/g, ' ').trim() === norm(d.ad || '').replace(/\s+/g, ' ').trim() && norm(d.ad || '').trim());
-    el.innerHTML = es < 0 ? '' : `<div class="eh-grup-not">${g[k] !== k ? `Bu rapor yukarıdaki “${esc(ehTaslak[g[k]].ad)}” raporuyla <b>aynı denetimde, ayrı sekme</b> olarak açılacak.` : 'Aynı tesis adı var; bu rapor <b>ayrı denetim</b> olarak açılacak.'}</div>
-      <label class="ck"><input type="checkbox" data-eh-ayri ${d.ayri ? 'checked' : ''}><span>Ayrı denetim olarak aç</span></label>`;
+    const k = +el.closest('.eh-kart').dataset.k;
+    const basl = ehTaslak.map((x, i) => i).filter(i => i < k && g[i] === i);
+    el.innerHTML = !basl.length ? '' : `<label>Bu rapor hangi denetime girsin?</label>
+      <select data-eh-birlestir>
+        <option value="-1" ${g[k] === k ? 'selected' : ''}>Yeni, ayrı denetim</option>
+        ${basl.map(i => `<option value="${i}" ${g[k] === i ? 'selected' : ''}>“${esc(ehTaslak[i].ad || ehTaslak[i].dosya || (i + 1) + '. rapor')}” ile aynı denetim</option>`).join('')}
+      </select>`;
   }
   const say = new Set(g).size, b = $('[data-eh="olustur"]');
-  if (b) b.textContent = ehHedef ? (ehTaslak.length > 1 ? `${ehTaslak.length} raporu sekme olarak ekle` : 'Raporu sekme olarak ekle') : say > 1 ? `${say} denetimi oluştur` : 'Denetimi oluştur';
+  if (b) b.textContent = ehHedef ? (ehTaslak.length > 1 ? `${ehTaslak.length} raporu sekme olarak ekle` : 'Raporu sekme olarak ekle') : say > 1 ? `${say} denetimi oluştur` : ehTaslak.length > 1 ? `Tek denetim oluştur (${ehTaslak.length} sekme)` : 'Denetimi oluştur';
 }
 function ehCiz() {
   const box = $('#ehListe'); if (!box) return;
@@ -1197,7 +1210,7 @@ async function ehTikla(b) {
   if (act === 'elle') { ehTaslak.push({ dosya: '', ad: '', sinif: '', tarih: '', sayi: '', items: [{ no: '1', text: '' }] }); ehCiz(); $$('.eh-kart').at(-1)?.scrollIntoView({ behavior: 'smooth' }); return; }
   if (act === 'olustur') return ehOlustur();
   if (!d) return;
-  if (act === 'cikar') { if (!confirm(`“${d.ad || d.dosya || 'Bu denetim'}” listeden çıkarılsın mı?`)) return; ehTaslak.splice(+kart.dataset.k, 1); }
+  if (act === 'cikar') { if (!confirm(`“${d.ad || d.dosya || 'Bu denetim'}” listeden çıkarılsın mı?`)) return; ehTaslak.splice(+kart.dataset.k, 1); ehTaslak.forEach(x => delete x.birlestir); }
   else if (act === 'ekle') { const s = d.items.at(-1); d.items.push({ no: s && /^\d+$/.test(s.no) ? String(+s.no + 1) : '', text: '' }); }
   else if (act === 'sil') { d.items.splice(i, 1); if (!d.items.length) d.items.push(ehBosMadde()); }
   else if (act === 'birlestir') { const u = d.items[i - 1]; u.text = [u.text, d.items[i].text].filter(x => x.trim()).join(' '); d.items.splice(i, 1); }
@@ -1542,7 +1555,7 @@ document.addEventListener('change', e => {
   } else if (t.matches('[data-move-sel]')) {
     moveInspection(t.dataset.moveSel, t.value);
   } else if (t.id === 'importFile' && t.files[0]) importFile(t.files[0]);
-  else if (t.matches('[data-eh-ayri]')) { ehTaslak[+t.closest('.eh-kart').dataset.k].ayri = t.checked; ehGrupNotlari(); }
+  else if (t.matches('[data-eh-birlestir]')) { ehTaslak[+t.closest('.eh-kart').dataset.k].birlestir = +t.value; ehGrupNotlari(); }
   else if (t.matches('[data-eh-file]') && t.files.length) { ehDosyalar(Array.from(t.files)); t.value = ''; }
 });
 
@@ -1565,5 +1578,14 @@ window.addEventListener('pagehide', saveNow);
 
 /* ---------- Başlat ---------- */
 if (navigator.storage?.persist) navigator.storage.persist();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  // Yeni sürüm gelince: ana sayfa/program sayfasındaysa hemen yenile, denetim içindeyse haber ver
+  const ilkKurulum = !navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (ilkKurulum) return;
+    if (!cur && !/^#\/(eh|ehd|yeni)/.test(location.hash)) location.reload();
+    else toast('Uygulamanın yeni sürümü indirildi. Kapatıp açınca devreye girer.', 4000);
+  });
+  navigator.serviceWorker.register('sw.js');
+}
 route();
