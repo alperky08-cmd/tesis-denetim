@@ -74,9 +74,9 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .tab.on{background:#fff;color:var(--brand);box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .tab.add{flex:0 0 auto;align-items:center;justify-content:center;background:transparent;border:1px dashed rgba(255,255,255,.45);padding:5px 10px;cursor:pointer;opacity:.9}
 .addmenu{display:flex;flex-direction:column;gap:6px;margin-top:8px;background:#fff;border-radius:10px;padding:8px;max-height:50vh;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-.addmenu button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid var(--line);background:#fafbfc;border-radius:8px;padding:8px 10px;cursor:pointer;color:var(--ink)}
-.addmenu button b{font-size:14px;color:var(--brand)}
-.addmenu button span{font-size:12px;color:var(--muted)}
+.addmenu button,.addmenu a{text-decoration:none;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid var(--line);background:#fafbfc;border-radius:8px;padding:8px 10px;cursor:pointer;color:var(--ink)}
+.addmenu button b,.addmenu a b{font-size:14px;color:var(--brand)}
+.addmenu button span,.addmenu a span{font-size:12px;color:var(--muted)}
 
 /* Bölümler */
 /* Her madde başlığı ve İlave hususlar ayrı, açılır kapanır bir kart */
@@ -336,3 +336,8 @@ html.kilitli body>*:not(.kilit){display:none!important}
 .item-head .ust{color:var(--muted)}
 .eh-giris{margin:4px 0 8px}
 @media (max-width:420px){.eh-m{grid-template-columns:52px 1fr auto}}
+.eh-grup:empty{display:none}
+.eh-grup{margin-top:10px;background:#fff8ec;border:1px solid #f3d9a8;border-radius:10px;padding:9px 11px}
+.eh-grup-not{font-size:14px;margin-bottom:8px}
+.form .eh-grup label.ck{background:#fff}
+.eh-bilgi .tbtn{margin-top:8px}

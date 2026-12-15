@@ -1,5 +1,5 @@
 // Çevrimdışı çalışma: uygulama dosyalarını önbelleğe alır.
-const CACHE = 'tesis-denetim-v21';
+const CACHE = 'tesis-denetim-v22';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'checklists.js', 'tespitler.js', 'eksik.js', 'kilit.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
