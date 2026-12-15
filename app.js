@@ -75,7 +75,12 @@ const secListOf = (insp, s) => s.liste || insp.checklistId || CHECKLISTS[0].id;
 const secKey = s => s.kod ?? String(s.madde);
 const secLabel = s => s.etiket || `Madde ${s.madde}`;
 const noLabel = no => /^T/.test(no) ? `Tebliğ Md. ${no.slice(1)}` : /^E\./.test(no) ? `Evrak ${no.slice(2)}` : `Madde ${no}`;
-const listInfo = id => CHECKLISTS.find(c => c.id === id) || { id, ad: id, kisaAd: id };
+// Eksik husus denetimi: önceki denetim raporundan yüklenen, yalnız o denetime özel sekme
+const EH = 'eksik-husus';
+const EH_INFO = { id: EH, ad: 'Eksik husus denetimi', kisaAd: 'Eksik hususlar' };
+const ehRef = e => `${e?.tarih || '…'} tarihli ve ${e?.sayi || '…'} sayılı denetim raporu`;
+const ehOnly = insp => !!insp.eksikHusus && inspLists(insp).every(l => l === EH);
+const listInfo = id => CHECKLISTS.find(c => c.id === id) || (id === EH ? EH_INFO : { id, ad: id, kisaAd: id });
 const listShort = id => { const c = listInfo(id); return c.kisaAd || c.ad; };
 function inspLists(insp) {
   const out = [];
@@ -212,6 +217,7 @@ async function route() {
   const p = (location.hash.slice(1) || '/').split('/').filter(Boolean);
   window.scrollTo(0, 0);
   if (p[0] === 'yeni') { cur = null; progs = await DB.all('programs'); return viewInfo(null, p[1]); }
+  if (p[0] === 'eh') { cur = null; progs = await DB.all('programs'); return viewEksik(p[1]); }
   if (p[0] === 'p' && p[1]) {
     cur = null; progs = await DB.all('programs');
     if (p[1] === 'yeni') return viewProgForm(null);
@@ -224,7 +230,7 @@ async function route() {
     const insp = await DB.get('inspections', p[1]);
     if (!insp) { location.hash = '#/'; return; }
     progs = await DB.all('programs');
-    if (!cur || cur.id !== insp.id) { openNotes.clear(); openSecs.clear(); filter = 'all'; query = ''; searchOpen = false; tab = null; await loadPhotos(insp.id); }
+    if (!cur || cur.id !== insp.id) { openNotes.clear(); openSecs.clear(); openSecs.add(`${EH}|eh`); filter = 'all'; query = ''; searchOpen = false; tab = null; await loadPhotos(insp.id); }
     cur = insp;
     if (p[2] === 'bilgi') return viewInfo(cur);
     if (p[2] === 'rapor') return viewReport();
@@ -262,6 +268,7 @@ function inspCard(i, showProg) {
     <h3>${highlightHome(i.tesis.ad)}</h3>
     <div class="meta">${esc([i.tesis.tur, i.tesis.sinif, [i.tesis.ilce, i.tesis.il].filter(Boolean).join(' / ')].filter(Boolean).join(' • '))}<br>
       Denetim: ${fmtDate(i.tarih)} • ${s.done}/${s.total} madde${s.saglamaz ? ` • <b style="color:var(--no)">${s.saglamaz} sağlamıyor</b>` : ''}</div>
+    ${i.eksikHusus ? `<div class="eh-iz">Eksik husus denetimi • ${esc(ehRef(i.eksikHusus))}</div>` : ''}
     <div class="minibar"><span style="width:${pct}%"></span></div>
     <div class="row">
       <a class="btn sm primary" href="#/d/${i.id}">Devam et</a>
@@ -333,7 +340,8 @@ async function viewProgram(pr) {
   const hedefSec = (pr ? '<option value="-">Programsız denetimler</option>' : '') + hedefler.map(p => `<option value="${p.id}">${esc(p.ad)} (${fmtDate(p.baslangic)})</option>`).join('');
   $('#app').innerHTML = `
     <div class="prog-info small muted">${pr ? `Başlangıç: <b>${fmtDate(pr.baslangic)}</b> • ` : 'Bir programa bağlı olmayan denetimler. “Taşı” ile programa alabilirsiniz. • '}${list.length} denetim</div>
-    <a class="btn primary block" href="#/yeni/${pr ? pr.id : ''}" style="margin-bottom:12px">+ Yeni denetim başlat</a>
+    <a class="btn primary block" href="#/yeni/${pr ? pr.id : ''}" style="margin-bottom:8px">+ Yeni denetim başlat</a>
+    <a class="btn block eh-btn" href="#/eh/${pr ? pr.id : '-'}" style="margin-bottom:12px">📄 Eksik husus denetimi (Word'den yükle)</a>
     ${list.map(i => inspCard(i, false)).join('') || '<div class="empty">Bu programda henüz denetim yok.<br>“Yeni denetim başlat” ile tesis denetimi ekleyin.</div>'}
     ${pr || list.length ? `<button type="button" class="btn danger block" data-prog-del style="margin-top:20px">${pr ? 'Programı sil' : 'Klasörü sil'}</button>
     <div class="card delpanel" id="delPanel" hidden>
@@ -424,6 +432,11 @@ function viewInfo(insp, yeniProg) {
     <select name="programId">${progOptions(pid)}</select>
     ${CHECKLISTS.length > 1 ? `<label>Kontrol listeleri <span class="muted small">(her biri ayrı sekmede açılır; sonradan sekmelerden de açıp kapatabilirsiniz)</span></label>
       <div class="checks">${CHECKLISTS.map(c => `<label class="ck"><input type="checkbox" name="liste" value="${c.id}" ${inc.includes(c.id) ? 'checked' : ''}><span>${esc(c.ad)}</span></label>`).join('')}</div>` : ''}
+    ${insp?.eksikHusus ? `<div class="eh-bilgi"><b>Eksik husus denetimi</b>
+      <div class="two">
+        <div><label>Önceki denetimin tarihi <span class="req">*</span></label><input name="ehTarih" required placeholder="gg.aa.yyyy" value="${esc(insp.eksikHusus.tarih)}"></div>
+        <div><label>Önceki denetimin sayısı <span class="req">*</span></label><input name="ehSayi" required value="${esc(insp.eksikHusus.sayi)}"></div>
+      </div></div>` : ''}
     <label>Tesis adı <span class="req">*</span></label>
     <input name="ad" required value="${esc(t.ad)}">
     <div class="two">
@@ -458,7 +471,7 @@ function viewInfo(insp, yeniProg) {
 async function submitInfo(form) {
   const fd = new FormData(form), f = Object.fromEntries(fd);
   const lists = CHECKLISTS.length > 1 ? fd.getAll('liste') : [CHECKLISTS[0].id];
-  if (!lists.length) { toast('En az bir kontrol listesi seçin.'); return; }
+  if (!lists.length && !cur?.eksikHusus) { toast('En az bir kontrol listesi seçin.'); return; }
   const tesis = { ad: f.ad.trim(), tur: f.tur, sinif: f.sinif, belgeTuru: f.belgeTuru, belgeNo: f.belgeNo, oda: f.oda, yatak: f.yatak, il: f.il, ilce: f.ilce, adres: f.adres, yetkili: f.yetkili, yetkiliIletisim: f.yetkiliIletisim };
   if (!cur) {
     const tpls = CHECKLISTS.filter(c => lists.includes(c.id));
@@ -471,6 +484,10 @@ async function submitInfo(form) {
     curPhotos = {}; openNotes.clear(); openSecs.clear(); filter = 'all'; query = ''; tab = null;
   } else if (CHECKLISTS.length > 1 && !setLists(lists)) return;
   Object.assign(cur, { tesis, tarih: f.tarih, neden: f.neden, denetciler: f.denetciler });
+  if (cur.eksikHusus) {
+    Object.assign(cur.eksikHusus, { tarih: f.ehTarih.trim(), sayi: f.ehSayi.trim() });
+    for (const s of cur.sections) if (s.liste === EH) s.baslik = ehRef(cur.eksikHusus);
+  }
   if (f.programId && f.programId !== '-') cur.programId = f.programId; else delete cur.programId;
   await saveNow();
   location.hash = `#/d/${cur.id}`;
@@ -487,6 +504,7 @@ function setLevel(id, v) {
 }
 
 /* ---------- Kontrol listesi ---------- */
+const itemHead = it => `<span class="no">${highlight(it.no)}</span><p>${it.ust ? `<span class="ust">${esc(it.ust)};</span> ` : ''}${highlight(it.text)}</p>`;
 function itemHTML(it) {
   const a = cur.answers[it.id] || {};
   const st = a.status;
@@ -494,7 +512,7 @@ function itemHTML(it) {
   const needWhy = st === 'saglamaz' || st === 'diger';
   const showNote = !!a.note || needWhy || openNotes.has(it.id);
   return `<article class="item ${st ? 'st-' + st : ''}" data-id="${it.id}">
-    <div class="item-head"><span class="no">${highlight(it.no)}</span><p>${highlight(it.text)}</p></div>
+    <div class="item-head">${itemHead(it)}</div>
     ${it.secenekler ? `<div class="opts">${it.secenekler.map((o, i) => `<label class="opt ${a.secim?.includes(i) ? 'on' : ''}"><input type="checkbox" data-opt="${i}" ${a.secim?.includes(i) ? 'checked' : ''}><span class="on-no">${i + 1})</span><span>${highlight(o)}</span></label>`).join('')}
       <div class="opt-sum">${a.secim?.length ? `${a.secim.length} nitelik işaretlendi` : 'Henüz nitelik işaretlenmedi (en az biri gerekli)'}</div></div>` : ''}
     ${it.kalemler ? kalemHTML(it, a) : ''}
@@ -577,7 +595,7 @@ function viewChecklist() {
   const tabsHTML = lists.length + closed.length < 2 ? '' : `<div class="tabs" role="tablist">${lists.map(id => `
     <div class="tab" data-tabw="${id}">
       <button type="button" class="tab-main" role="tab" data-tab="${id}" title="${esc(listInfo(id).ad)}"><span class="tn">${esc(listShort(id))}${levelShort(cur, id) ? ` · ${esc(levelShort(cur, id))}` : ''}</span><span class="tc" data-tc="${id}"></span></button>
-      ${canClose ? `<button type="button" class="tab-x" data-close="${id}" aria-label="${esc(listShort(id))} sekmesini kapat" title="Sekmeyi kapat">×</button>` : ''}
+      ${canClose && id !== EH ? `<button type="button" class="tab-x" data-close="${id}" aria-label="${esc(listShort(id))} sekmesini kapat" title="Sekmeyi kapat">×</button>` : ''}
     </div>`).join('')}
     ${closed.length ? `<button type="button" class="tab add" data-addmenu aria-expanded="false"><span class="tn">+ Sekme ekle</span></button>` : ''}
   </div>
@@ -712,7 +730,7 @@ function setQuery(v) {
   for (const it of allItems(cur)) {
     if (it.secenekler || it.kalemler) { rerenderItem(it.id); continue; }
     const el = $(`.item[data-id="${it.id}"] .item-head`);
-    if (el) el.innerHTML = `<span class="no">${highlight(it.no)}</span><p>${highlight(it.text)}</p>`;
+    if (el) el.innerHTML = itemHead(it);
   }
   updateProgress();
   applyFilter();
@@ -891,6 +909,11 @@ function eksiklikler(insp) {
     for (const sec of listSections(insp, l)) for (const i of sec.items) {
       const a = ans(i.id);
       if (a.status !== 'saglamaz') continue;
+      if (l === EH) {
+        const not = (a.note || '').trim();
+        out.push({ key: i.id, oto: `${i.ust ? `${ilkBuyuk(i.ust)}, ${ilkKucuk(i.text.replace(/[.\s]+$/, ''))}` : `“${i.text.replace(/[.\s]+$/, '')}”`} hususunun giderilmediği tespit edilmiştir.${not ? ` ${ilkBuyuk(not.replace(/[.\s]+$/, ''))}.` : ''}`, tur: not ? 'ham' : 'kalip', dayanak: `Önceki rapor Md. ${i.no}` });
+        continue;
+      }
       const kalip = T[i.id] || `“${i.text.replace(/[.\s]+$/, '')}” şartının sağlanmadığı`;
       const yok = i.kalemler ? i.kalemler.filter((_, x) => (a.kalem || {})[x] === 'yok') : [];
       const ek = yok.length ? ': ' + yok.map(ilkKucuk).join(', ') : '';
@@ -916,7 +939,7 @@ function eksiklikler(insp) {
 const tutanakSatir = e => `${e.n}. ${e.metin}${e.dayanak ? ` (${e.dayanak})` : ''}`;
 function tutanakHTML() {
   const ek = eksiklikler(cur);
-  if (!ek.length) return '<p class="muted">Sağlanmayan şart tespit edilmemiştir.</p>';
+  if (!ek.length) return `<p class="muted">${ehOnly(cur) ? 'Giderilmeyen eksiklik tespit edilmemiştir.' : 'Sağlanmayan şart tespit edilmemiştir.'}</p>`;
   const kontrol = ek.some(e => e.tur === 'not' || e.tur === 'ham');
   return `<div class="tt-bar noprint">
       <button type="button" class="btn sm" data-act="tt-copy">Tutanağa kopyala</button>
@@ -992,18 +1015,19 @@ function viewReport() {
   ${s.bos || eksikGerekce || ilvBos || ilvEksik ? `<div class="alert noprint">
     ${s.bos ? `${s.bos} madde henüz değerlendirilmedi; bunlar raporda yer almaz.${gizliIz ? ` (${gizliIz} tanesinde not veya fotoğraf var.)` : ''} ` : ''}${eksikGerekce ? `${eksikGerekce} “Sağlamıyor/Diğer” maddesinde gerekçe eksik. ` : ''}${ilvBos ? `${ilvBos} ilave hususta Sağlıyor/Sağlamıyor seçilmedi. ` : ''}${ilvEksik ? `${ilvEksik} “Sağlamıyor” ilave hususta açıklama eksik.` : ''}</div>` : ''}
   <div class="report">
-    <h1>TURİZM TESİSİ DENETİM RAPORU</h1>
-    <div class="sub">${esc(lists.map(l => listTitle(cur, l)).join(' • '))}</div>
+    <h1>${ehOnly(cur) ? 'EKSİK HUSUS DENETİM RAPORU' : 'TURİZM TESİSİ DENETİM RAPORU'}</h1>
+    <div class="sub">${cur.eksikHusus ? `${esc(ehRef(cur.eksikHusus))}nda tespit edilen eksikliklerin kontrolü` + (lists.some(l => l !== EH) ? '<br>' + esc(lists.filter(l => l !== EH).map(l => listTitle(cur, l)).join(' • ')) : '') : esc(lists.map(l => listTitle(cur, l)).join(' • '))}</div>
 
     <h2>1. Tesis ve denetim bilgileri</h2>
     <table class="kv">
       ${[['Tesis adı', t.ad], ['Türü / Sınıfı', [t.tur, t.sinif].filter(Boolean).join(' – ')], ['Belge', [t.belgeTuru, t.belgeNo].filter(Boolean).join(' – ')],
          ['Kapasite', [t.oda && t.oda + ' oda', t.yatak && t.yatak + ' yatak'].filter(Boolean).join(' / ')], ['İl / İlçe', [t.il, t.ilce].filter(Boolean).join(' / ')],
-         ['Adres', t.adres], ['İşletme yetkilisi', t.yetkili], ['Yetkili iletişim bilgileri', t.yetkiliIletisim], ['Denetim tarihi', fmtDate(cur.tarih)], ['Denetim nedeni', cur.neden], ['Diğer açıklamalar', (cur.denetciler || '').trim()]]
+         ['Adres', t.adres], ['İşletme yetkilisi', t.yetkili], ['Yetkili iletişim bilgileri', t.yetkiliIletisim], ['Denetim tarihi', fmtDate(cur.tarih)], ['Denetim nedeni', cur.neden], ['Önceki denetim raporu', cur.eksikHusus && `${cur.eksikHusus.tarih} tarihli ve ${cur.eksikHusus.sayi} sayılı`], ['Diğer açıklamalar', (cur.denetciler || '').trim()]]
         .filter(([, v]) => v).map(([k, v]) => `<tr><td>${k}</td><td style="white-space:pre-line">${esc(v)}</td></tr>`).join('')}
     </table>
 
-    <h2>2. Tespit edilen eksiklikler</h2>
+    <h2>2. ${ehOnly(cur) ? 'Giderilmediği tespit edilen eksiklikler' : 'Tespit edilen eksiklikler'}</h2>
+    ${cur.eksikHusus && eksiklikler(cur).some(e => e.key.startsWith('eh-')) ? `<p class="eh-giris">${esc(ehRef(cur.eksikHusus))}nda tespit edilen eksikliklerden aşağıda belirtilenlerin giderilmediği tespit edilmiştir.</p>` : ''}
     <div id="tutanak">${tutanakHTML()}</div>
 
     <h2>3. Özet</h2>
@@ -1023,8 +1047,8 @@ function viewReport() {
     ${lists.map(l => (multi ? `<div class="lh">${esc(listTitle(cur, l))}</div>` : '') + listSections(cur, l).filter(sec => sec.items.some(deg)).map(sec => `
       <h3>${esc(secLabel(sec))} – ${esc(sec.baslik)}</h3>
       <table class="all">
-        <tr><th>No</th><th>Şart</th><th>Durum</th></tr>
-        ${sec.items.filter(deg).map(i => `<tr><td>${i.no}</td><td>${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>${(curPhotos[i.id] || []).length ? `<tr class="rph"><td colspan="3">${photosHTML(i.id)}</td></tr>` : ''}`).join('')}
+        <tr><th>No</th><th>${l === EH ? 'Husus' : 'Şart'}</th><th>Durum</th></tr>
+        ${sec.items.filter(deg).map(i => `<tr><td>${esc(i.no)}</td><td>${i.ust ? `<span class="muted">${esc(i.ust)};</span> ` : ''}${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>${(curPhotos[i.id] || []).length ? `<tr class="rph"><td colspan="3">${photosHTML(i.id)}</td></tr>` : ''}`).join('')}
       </table>`).join('')).join('')}
 
     ${ilv.length ? `<h2>5. İlave hususlar</h2>${ilvTablo()}` : ''}
@@ -1039,6 +1063,138 @@ function viewReport() {
     </div>
   </div>`;
 }
+
+/* ---------- Eksik husus denetimi: Word'den yükleme ----------
+   Her dosya için önizleme kartı: tesis adı/sınıfı, önceki denetimin tarihi ve sayısı, maddeler.
+   Denetçi düzeltir, birleştirir ya da siler; "Denetimleri oluştur" ile her kart ayrı denetim olur.
+   Maddeler yalnız o denetime özel "Eksik hususlar" sekmesine yazılır; genel listelere dokunulmaz. */
+let ehTaslak = [];       // önizlemedeki taslaklar (kaydedilmez)
+let ehProg = '';
+const ehBosMadde = () => ({ no: '', text: '' });
+function viewEksik(pid) {
+  ehProg = progById(pid)?.id || '';
+  setHeader('Eksik husus denetimi', `#/p/${ehProg || '-'}`);
+  $('#app').innerHTML = `
+    <div class="card eh-yukle" id="ehDrop">
+      <b>Önceki denetim raporlarını yükleyin</b>
+      <p class="small muted">Word (.docx) dosyasını seçin ya da buraya sürükleyip bırakın. Birden çok dosya seçebilirsiniz, her dosya ayrı bir denetim olur. Dosyalar telefonda okunur, hiçbir yere gönderilmez.</p>
+      <label class="btn primary block">📄 Word dosyası seç<input type="file" accept=".docx,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" multiple data-eh-file hidden></label>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="btn sm" data-eh="yapistir">📋 Metni yapıştır</button>
+        <button type="button" class="btn sm" data-eh="elle">✎ Dosyasız, elle oluştur</button>
+      </div>
+      <div id="ehYapistir" class="eh-yap" hidden>
+        <textarea id="ehMetin" rows="8" placeholder="Rapor metnini buraya yapıştırın (tesis adı, “… tarihli ve … sayılı denetim raporu” satırı ve 1-, 2-, a), b) maddeleri)"></textarea>
+        <button type="button" class="btn sm primary" data-eh="yapistir-al">Maddelere ayır</button>
+      </div>
+    </div>
+    <div id="ehListe"></div>`;
+  ehCiz();
+}
+function ehKart(d, k) {
+  return `<div class="card eh-kart form" data-k="${k}">
+    <div class="eh-baslik"><b>${esc(d.dosya || 'Elle oluşturulan denetim')}</b><button type="button" class="tbtn" data-eh="cikar">✕ Çıkar</button></div>
+    ${d.hata ? `<div class="alert">${esc(d.hata)}</div>` : ''}
+    ${d.uyarilar?.length ? `<div class="alert">${d.uyarilar.map(esc).join('<br>')}</div>` : ''}
+    <div class="two">
+      <div><label>Tesis adı <span class="req">*</span></label><input data-eh-f="ad" value="${esc(d.ad)}"></div>
+      <div><label>Sınıfı</label><input data-eh-f="sinif" value="${esc(d.sinif)}"></div>
+    </div>
+    <div class="two">
+      <div><label>Önceki denetimin tarihi <span class="req">*</span></label><input data-eh-f="tarih" placeholder="gg.aa.yyyy" inputmode="numeric" value="${esc(d.tarih)}"></div>
+      <div><label>Önceki denetimin sayısı <span class="req">*</span></label><input data-eh-f="sayi" placeholder="ör. E-71490862-KKB-…" value="${esc(d.sayi)}"></div>
+    </div>
+    <div class="eh-ref small muted">Denetimde ve raporda şöyle geçecek: “<span data-eh-ref>${esc(ehRef(d))}</span>nda tespit edilen eksiklikler”</div>
+    <label>Maddeler <span class="muted small">(${d.items.length})</span></label>
+    <div class="eh-maddeler">${d.items.map((it, i) => `<div class="eh-m" data-i="${i}">
+      <input class="eh-no" data-eh-f="no" value="${esc(it.no)}" aria-label="Madde no" placeholder="No">
+      <div class="eh-tx">${it.ust != null ? `<input class="eh-ust" data-eh-f="ust" value="${esc(it.ust)}" placeholder="Giriş (ör. Tesiste)" aria-label="Giriş">` : ''}<textarea data-eh-f="text" rows="3" placeholder="Eksiklik metni">${esc(it.text)}</textarea></div>
+      <div class="eh-b">${i ? '<button type="button" class="tbtn" data-eh="birlestir" title="Üstteki maddeyle birleştir" aria-label="Üstteki maddeyle birleştir">⤒</button>' : ''}<button type="button" class="tbtn" data-eh="sil" title="Maddeyi sil" aria-label="Maddeyi sil">🗑</button></div>
+    </div>`).join('')}</div>
+    <button type="button" class="btn sm" data-eh="ekle">+ Madde ekle</button>
+  </div>`;
+}
+function ehCiz() {
+  const box = $('#ehListe'); if (!box) return;
+  const n = ehTaslak.length;
+  box.innerHTML = ehTaslak.map(ehKart).join('') + (n ? `<div class="card form eh-son">
+      <label>Bu denetimlerin tarihi</label><input type="date" id="ehTarih" value="${today()}">
+      <button type="button" class="btn primary block" data-eh="olustur" style="margin-top:12px">${n > 1 ? `${n} denetimi oluştur` : 'Denetimi oluştur'}</button>
+      <p class="small muted">Her denetimde yalnız bu maddelerden oluşan “Eksik hususlar” sekmesi açılır. İsterseniz sonradan “Bilgiler”den başka kontrol listeleri de ekleyebilirsiniz.</p>
+    </div>` : '');
+}
+async function ehDosyalar(files) {
+  for (const f of files) {
+    try {
+      const r = EKSIK.ayikla(await EKSIK.docxSatirlar(f));
+      ehTaslak.push({ dosya: f.name, ...r, items: r.items.length ? r.items : [ehBosMadde()] });
+    } catch (err) {
+      ehTaslak.push({ dosya: f.name, hata: `Dosya okunamadı: ${err.message}`, ad: '', sinif: '', tarih: '', sayi: '', items: [ehBosMadde()] });
+    }
+  }
+  ehCiz();
+  $$('.eh-kart').at(-files.length)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function ehAlan(t) {
+  const kart = t.closest('.eh-kart'), d = ehTaslak[+kart.dataset.k], f = t.dataset.ehF;
+  const m = t.closest('.eh-m');
+  if (m) d.items[+m.dataset.i][f] = t.value;
+  else d[f] = t.value;
+  if (f === 'tarih' || f === 'sayi') $('[data-eh-ref]', kart).textContent = ehRef(d);
+}
+async function ehTikla(b) {
+  const act = b.dataset.eh, kart = b.closest('.eh-kart'), d = kart && ehTaslak[+kart.dataset.k];
+  const i = +b.closest('.eh-m')?.dataset.i;
+  if (act === 'yapistir') { const y = $('#ehYapistir'); y.hidden = !y.hidden; if (!y.hidden) $('#ehMetin').focus(); return; }
+  if (act === 'yapistir-al') {
+    const v = $('#ehMetin').value.trim(); if (!v) return toast('Önce metni yapıştırın.');
+    const r = EKSIK.ayikla(v.split(/\r?\n/));
+    ehTaslak.push({ dosya: 'Yapıştırılan metin', ...r, items: r.items.length ? r.items : [ehBosMadde()] });
+    $('#ehMetin').value = ''; $('#ehYapistir').hidden = true; ehCiz(); return;
+  }
+  if (act === 'elle') { ehTaslak.push({ dosya: '', ad: '', sinif: '', tarih: '', sayi: '', items: [{ no: '1', text: '' }] }); ehCiz(); $$('.eh-kart').at(-1)?.scrollIntoView({ behavior: 'smooth' }); return; }
+  if (act === 'olustur') return ehOlustur();
+  if (!d) return;
+  if (act === 'cikar') { if (!confirm(`“${d.ad || d.dosya || 'Bu denetim'}” listeden çıkarılsın mı?`)) return; ehTaslak.splice(+kart.dataset.k, 1); }
+  else if (act === 'ekle') { const s = d.items.at(-1); d.items.push({ no: s && /^\d+$/.test(s.no) ? String(+s.no + 1) : '', text: '' }); }
+  else if (act === 'sil') { d.items.splice(i, 1); if (!d.items.length) d.items.push(ehBosMadde()); }
+  else if (act === 'birlestir') { const u = d.items[i - 1]; u.text = [u.text, d.items[i].text].filter(x => x.trim()).join(' '); d.items.splice(i, 1); }
+  const y = window.scrollY; ehCiz(); window.scrollTo(0, y);
+  if (act === 'ekle') $$('textarea', $(`.eh-kart[data-k="${kart.dataset.k}"]`)).at(-1)?.focus();
+}
+async function ehOlustur() {
+  const tarih = $('#ehTarih').value || today();
+  for (const [k, d] of ehTaslak.entries()) {
+    const eksik = !d.ad?.trim() ? 'tesis adını' : !d.tarih?.trim() ? 'önceki denetimin tarihini' : !d.sayi?.trim() ? 'önceki denetimin sayısını' : !d.items.some(x => x.text.trim()) ? 'en az bir maddeyi' : '';
+    if (eksik) { const el = $(`.eh-kart[data-k="${k}"]`); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); toast(`“${d.ad || d.dosya || 'Elle oluşturulan'}” için ${eksik} yazın.`, 3500); return; }
+  }
+  const ids = [];
+  for (const d of ehTaslak) {
+    const e = { tarih: d.tarih.trim(), sayi: d.sayi.trim(), ...(d.dosya ? { dosya: d.dosya } : {}) };
+    const items = d.items.filter(x => x.text.trim()).map((x, n) => ({ id: `eh-${n + 1}`, no: x.no.trim() || String(n + 1), text: x.text.trim(), ...(x.ust?.trim() ? { ust: x.ust.trim().replace(/[;:,]$/, '') } : {}) }));
+    const insp = {
+      id: uid(), created: Date.now(), updated: Date.now(),
+      checklistId: EH, checklistAd: EH_INFO.ad, eksikHusus: e,
+      sections: [{ liste: EH, madde: 'EH', kod: 'eh', etiket: 'Eksik hususlar', baslik: ehRef(e), items }],
+      answers: {}, genel: '',
+      tesis: { ad: d.ad.trim(), tur: '', sinif: d.sinif.trim() },
+      tarih, neden: 'Eksik husus denetimi'
+    };
+    if (ehProg) insp.programId = ehProg;
+    await DB.put('inspections', insp); ids.push(insp.id);
+  }
+  ehTaslak = [];
+  toast(ids.length > 1 ? `${ids.length} eksik husus denetimi oluşturuldu.` : 'Eksik husus denetimi oluşturuldu.');
+  location.hash = ids.length === 1 ? `#/d/${ids[0]}` : `#/p/${ehProg || '-'}`;
+}
+// Dosya sürükle-bırak (yükleme kartının üstüne)
+document.addEventListener('dragover', e => { const z = e.target.closest?.('#ehDrop'); if (z) { e.preventDefault(); z.classList.add('drag'); } });
+document.addEventListener('dragleave', e => { e.target.closest?.('#ehDrop')?.classList.remove('drag'); });
+document.addEventListener('drop', e => {
+  const z = e.target.closest?.('#ehDrop'); if (!z) return;
+  e.preventDefault(); z.classList.remove('drag');
+  if (e.dataTransfer?.files?.length) ehDosyalar(Array.from(e.dataTransfer.files));
+});
 
 /* ---------- Yedekleme ---------- */
 async function exportInspection(id) {
@@ -1084,6 +1240,8 @@ async function deleteInspection(id) {
 /* ---------- Olaylar ---------- */
 document.addEventListener('click', async e => {
   const t = e.target;
+  const ehb = t.closest('[data-eh]');
+  if (ehb) return ehTikla(ehb);
   const item = t.closest('.item');
 
   const sb = t.closest('[data-status]');
@@ -1257,6 +1415,7 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.matches('[data-eh-f]')) return ehAlan(t);
   if (t.id === 'q') { setQuery(t.value); return; }
   if (t.id === 'homeQ') { homeQuery = t.value; $('#homeQClear').hidden = !t.value; renderHomeList(); return; }
   if (t.matches('[data-ilv-baslik], [data-ilv-note]')) {
@@ -1302,6 +1461,7 @@ document.addEventListener('change', e => {
   } else if (t.matches('[data-move-sel]')) {
     moveInspection(t.dataset.moveSel, t.value);
   } else if (t.id === 'importFile' && t.files[0]) importFile(t.files[0]);
+  else if (t.matches('[data-eh-file]') && t.files.length) { ehDosyalar(Array.from(t.files)); t.value = ''; }
 });
 
 // Arama kutusunda Enter klavyeyi kapatır (sonuçlar görünsün), Esc aramayı temizler

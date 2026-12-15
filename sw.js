@@ -1,6 +1,6 @@
 // Çevrimdışı çalışma: uygulama dosyalarını önbelleğe alır.
-const CACHE = 'tesis-denetim-v20';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'checklists.js', 'tespitler.js', 'kilit.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const CACHE = 'tesis-denetim-v21';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'checklists.js', 'tespitler.js', 'eksik.js', 'kilit.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
