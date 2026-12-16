@@ -18,8 +18,10 @@ const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = d => d ? new Date(d + (d.length === 10 ? 'T12:00' : '')).toLocaleDateString('tr-TR') : '';
 const slug = s => String(s || 'tesis').toLocaleLowerCase('tr').replace(/[^a-z0-9çğıöşü]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
-function toast(msg, ms = 2200) {
+// act: [düğme yazısı, işlev] verilirse bildirimde düğme çıkar (ör. Geri al)
+function toast(msg, ms = 2200, act) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  if (act) { const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-act'; b.textContent = act[0]; b.onclick = () => { t.hidden = true; act[1](); }; t.append(' ', b); }
   clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), ms);
 }
 
@@ -223,8 +225,10 @@ function setHeader(title, back, actions = '', sub = '') {
 
 /* ---------- Yönlendirme ---------- */
 window.addEventListener('hashchange', route);
+const SAYFA_BASLIK = document.title;
 async function route() {
   await saveNow();
+  document.title = SAYFA_BASLIK;
   const p = (location.hash.slice(1) || '/').split('/').filter(Boolean);
   window.scrollTo(0, 0);
   if (p[0] === 'yeni') { cur = null; progs = await DB.all('programs'); return viewInfo(null, p[1]); }
@@ -621,7 +625,7 @@ function viewChecklist() {
        <div class="prog"><span id="progBar"></span></div>
        <div class="prog-txt"><span id="progTxt"></span><span id="progSum"></span></div>
        <div class="search" id="searchBox" ${searchOpen || query ? '' : 'hidden'}>
-         <input type="search" id="q" placeholder="Soru ara (kelime ya da madde no)" value="${esc(query)}" autocomplete="off" enterkeyhint="search">
+         <input type="search" id="q" placeholder="Tüm sekmelerde ara (kelime ya da madde no)" value="${esc(query)}" autocomplete="off" enterkeyhint="search">
          <button type="button" id="qClear" aria-label="Aramayı temizle" ${query ? '' : 'hidden'}>×</button>
        </div>
        <div class="chips">
@@ -633,10 +637,30 @@ function viewChecklist() {
   renderTab();
 }
 
+const TOPLU = [['saglar', '✓ Sağlıyor'], ['saglamaz', '✕ Sağlamıyor'], ['aranmaz', '– Aranmaz']];
+const secHTML = s => `
+    <section class="sec fold closed" data-list="${esc(secListOf(cur, s))}" data-sec="${esc(secKey(s))}" data-fold="${esc(secKey(s))}">
+      <h2 class="fold-h" role="button" aria-expanded="false"><span class="t">${esc(secLabel(s))} – ${esc(s.baslik)}</span><span class="c"></span></h2>
+      <div class="fold-body">
+        <div class="toplu"><span>Boş kalanların hepsi:</span>${TOPLU.map(([k, l]) => `<button type="button" class="tbtn s-${k}" data-toplu="${k}">${l}</button>`).join('')}</div>
+        ${s.items.map(itemHTML).join('')}
+      </div>
+    </section>`;
+const aramaModu = () => !!query.trim();
+
 function renderTab() {
   $$('.tab[data-tabw]').forEach(w => { const on = w.dataset.tabw === tab; w.classList.toggle('on', on); $('.tab-main', w).setAttribute('aria-selected', on); });
   $('.tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const sc = listSecim(tab), lv = levelOf(cur, tab);
+  // Arama yazılıyken açık sekmelerin hepsindeki maddeler, sekme adlarının altında birlikte gösterilir
+  if (aramaModu()) {
+    $('#app').innerHTML = inspLists(cur).filter(l => !needsLevel(cur, l)).map(l => `<div class="ara-lh" data-ara-l="${esc(l)}">${esc(listTitle(cur, l))}</div>` + listSections(cur, l).map(secHTML).join('')).join('') + `
+    ${ilvBlockHTML()}
+    <div class="empty" id="noMatch" hidden></div>`;
+    updateProgress();
+    applyFilter();
+    return;
+  }
   if (sc && lv == null) {
     $('#app').innerHTML = `<div class="card lvl-ask">
       <h3>${esc(sc.soru)}</h3>
@@ -648,11 +672,7 @@ function renderTab() {
   }
   $('#app').innerHTML = (sc ? `<div class="lvl-bar"><label for="lvlSel">${esc(sc.etiket || sc.soru)}</label>
       <select id="lvlSel" data-level-sel>${sc.secenekler.map(([v, l]) => `<option value="${v}" ${v === lv ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>` : '') +
-    listSections(cur, tab).map(s => `
-    <section class="sec fold closed" data-sec="${esc(secKey(s))}" data-fold="${esc(secKey(s))}">
-      <h2 class="fold-h" role="button" aria-expanded="false"><span class="t">${esc(secLabel(s))} – ${esc(s.baslik)}</span><span class="c"></span></h2>
-      <div class="fold-body">${s.items.map(itemHTML).join('')}</div>
-    </section>`).join('') + `
+    listSections(cur, tab).map(secHTML).join('') + `
     ${ilvBlockHTML()}
     <div class="empty" id="noMatch" hidden></div>
     <a class="btn primary block" href="#/d/${cur.id}/rapor" style="margin-top:8px">Raporu oluştur</a>`;
@@ -666,9 +686,12 @@ function updateProgress() {
   bar.style.width = (s.total ? s.done / s.total * 100 : 0) + '%';
   $('#progTxt').textContent = `${s.done} / ${s.total} madde değerlendirildi`;
   if (!query.trim()) $('#progSum').textContent = `✓${s.saglar}  ✗${s.saglamaz}  –${s.aranmaz}  ?${s.diger}`;
+  // Bütün soruları cevaplanan başlık kartı "tamam" olarak işaretlenir (petrol şerit ve ✓ rozet)
   for (const sec of cur.sections) {
-    const el = $(`.sec[data-sec="${secKey(sec)}"] .c`);
-    if (el) el.textContent = `${sec.items.filter(i => cur.answers[i.id]?.status).length}/${sec.items.length}`;
+    const box = $(`.sec[data-list="${secListOf(cur, sec)}"][data-sec="${secKey(sec)}"]`); if (!box) continue;
+    const n = sec.items.filter(i => cur.answers[i.id]?.status).length, tamam = n === sec.items.length;
+    box.classList.toggle('tamam', tamam);
+    $('.c', box).textContent = `${tamam ? '✓ ' : ''}${n}/${sec.items.length}`;
   }
   updateTabCounts();
 }
@@ -711,16 +734,17 @@ function applyFilter() {
   }
   // Filtre ya da arama varken uyan başlıklar kendiliğinden açılır; Tümü'ne dönünce kullanıcının açıp kapadığı hâl geri gelir.
   for (const f of $$('.fold')) setFold(f, searching ? !f.hidden : openSecs.has(secOpenKey(f.dataset.fold)));
-  const others = inspLists(cur).filter(l => l !== tab).map(l => [l, tabMatches(l)]).filter(([, n]) => n);
+  for (const h of $$('.ara-lh')) h.hidden = !$$(`.sec[data-list="${h.dataset.araL}"]`).some(x => !x.hidden);
+  const others = aramaModu() ? [] : inspLists(cur).filter(l => l !== tab).map(l => [l, tabMatches(l)]).filter(([, n]) => n);
   const nm = $('#noMatch');
   if (nm) {
     nm.hidden = any;
-    nm.innerHTML = (query.trim() ? `“${esc(query.trim())}” için bu sekmede uyan madde bulunamadı.` : 'Bu sekmede filtreye uyan madde yok.') +
+    nm.innerHTML = (query.trim() ? `“${esc(query.trim())}” için açık sekmelerde uyan madde bulunamadı.` : 'Bu sekmede filtreye uyan madde yok.') +
       others.map(([l, n]) => `<br><button type="button" class="btn sm" data-tab="${l}" style="margin-top:10px">“${esc(listShort(l))}” sekmesinde ${n} madde var</button>`).join('');
   }
   const sum = $('#progSum');
   const otherN = others.reduce((a, [, n]) => a + n, 0);
-  if (sum && query.trim()) sum.textContent = `${found} madde bulundu` + (otherN ? ` (diğer sekmede ${otherN})` : '');
+  if (sum && query.trim()) sum.textContent = `${found} madde bulundu` + (otherN ? ` (diğer sekmede ${otherN})` : '') + (inspLists(cur).length > 1 ? ' (tüm sekmeler)' : '');
   updateTabCounts();
 }
 
@@ -739,9 +763,11 @@ function toggleSearch(open = $('#searchBox').hidden) {
 }
 
 function setQuery(v) {
+  const onceki = aramaModu();
   query = v;
   $('#qClear').hidden = !v;
   $('#qToggle')?.classList.toggle('act', !!v);
+  if (onceki !== aramaModu()) { renderTab(); return; }
   for (const it of allItems(cur)) {
     if (it.secenekler || it.kalemler) { rerenderItem(it.id); continue; }
     const el = $(`.item[data-id="${it.id}"] .item-head`);
@@ -993,6 +1019,17 @@ function viewReport() {
   const ans = id => cur.answers[id] || {};
   const tag = st => `<span class="tag ${st || 'bos'}">${st ? STATUS[st].label : 'Değerlendirilmedi'}</span>`;
   // Fotoğraflar raporda tam genişlikte; dokununca büyük açılır, oradan kaydedilebilir
+  /* Fotoğraflar tablo hücresinde değil, tablonun arasında ayrı blokta: yazdırırken tablo satırı bölünemediği için
+     fotoğraf sayfa sonunda ikiye ayrılıyordu. Blok içindeki her fotoğraf sığmazsa bütün hâlinde alt sayfaya geçer. */
+  const fotoTablo = (bas, satirlar) => {
+    let h = `<table class="all">${bas}`, acik = true;
+    satirlar.forEach(([tr, id], k) => {
+      if (!acik) { h += '<table class="all devam">'; acik = true; }
+      h += tr;
+      if ((curPhotos[id] || []).length) { h += `</table><div class="rph-out${k === satirlar.length - 1 ? ' son' : ''}">${photosHTML(id)}</div>`; acik = false; }
+    });
+    return acik ? h + '</table>' : h;
+  };
   const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${curPhotos[id].map(p => `<img src="${p.data}" data-pid="${p.id}" alt="Madde fotoğrafı">`).join('')}</div>` : '';
   const kalemRap = i => { const k = ans(i.id).kalem || {}; return `<ul class="ropts rkalem">${i.kalemler.map((n, x) => `<li class="${k[x] || 'bos'}">${k[x] === 'var' ? '✓ Var' : k[x] === 'yok' ? '✗ Yok' : '○ İşaretlenmedi'} – ${esc(n)}</li>`).join('')}</ul>`; };
   const optsHTML = i => i.kalemler ? kalemRap(i) : i.secenekler ? `<ul class="ropts">${i.secenekler.map((o, k) => `<li class="${ans(i.id).secim?.includes(k) ? 'on' : ''}">${ans(i.id).secim?.includes(k) ? '☑' : '☐'} ${k + 1}) ${esc(o)}</li>`).join('')}</ul>` : '';
@@ -1013,14 +1050,14 @@ function viewReport() {
   const ilvEksik = ilvNo.filter(x => !x.note?.trim()).length;
   // İlave hususlar: denetçinin kendi soruları; tüm sekmelerdekiler tek başlık altında, soru gibi
   const ilvSekmeli = inspLists(cur).length > 1;
-  const ilvTablo = () => `<table class="all">
-        <tr><th>No</th><th>Husus</th><th>Durum</th></tr>
-        ${ilv.map((x, k) => `<tr><td>İ.${k + 1}</td><td><b>${esc(x.baslik?.trim() || 'Başlıksız')}</b>${ilvSekmeli ? `<div class="muted small">${esc(listShort(x.liste))} sekmesi</div>` : ''}${x.note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(x.note)}</div>` : ''}</td><td>${tag(x.status)}</td></tr>${(curPhotos[x.id] || []).length ? `<tr class="rph"><td colspan="3">${photosHTML(x.id)}</td></tr>` : ''}`).join('')}
-      </table>`;
+  const ilvTablo = () => fotoTablo('<tr><th>No</th><th>Husus</th><th>Durum</th></tr>',
+    ilv.map((x, k) => [`<tr><td>İ.${k + 1}</td><td><b>${esc(x.baslik?.trim() || 'Başlıksız')}</b>${ilvSekmeli ? `<div class="muted small">${esc(listShort(x.liste))} sekmesi</div>` : ''}${x.note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(x.note)}</div>` : ''}</td><td>${tag(x.status)}</td></tr>`, x.id]));
 
   const listStats = l => { const c = { saglar: 0, saglamaz: 0, aranmaz: 0, diger: 0, bos: 0, total: 0 };
     for (const i of listSections(cur, l).flatMap(x => x.items)) { c.total++; const st = ans(i.id).status; st ? c[st]++ : c.bos++; } return c; };
   setHeader('Denetim raporu', `#/d/${cur.id}`);
+  // PDF kaydederken önerilen dosya adı sayfa başlığından gelir: tesis adı + tarih
+  document.title = `${(t.ad || 'Tesis').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - Denetim raporu${cur.tarih ? ' ' + fmtDate(cur.tarih) : ''}`;
   $('#app').innerHTML = `
   <div class="rep-actions noprint">
     <button class="btn primary" data-act="print">Yazdır / PDF kaydet</button>
@@ -1061,10 +1098,8 @@ function viewReport() {
     <h2>4. Madde madde değerlendirme</h2>
     ${lists.map(l => (multi ? `<div class="lh">${esc(listTitle(cur, l))}</div>` : '') + listSections(cur, l).filter(sec => sec.items.some(deg)).map(sec => `
       ${multi && isEH(l) ? '' : `<h3>${esc(secLabel(sec))} – ${esc(sec.baslik)}</h3>`}
-      <table class="all">
-        <tr><th>No</th><th>${isEH(l) ? 'Husus' : 'Şart'}</th><th>Durum</th></tr>
-        ${sec.items.filter(deg).map(i => `<tr><td>${esc(i.no)}</td><td>${i.ust ? `<span class="muted">${esc(i.ust)};</span> ` : ''}${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>${(curPhotos[i.id] || []).length ? `<tr class="rph"><td colspan="3">${photosHTML(i.id)}</td></tr>` : ''}`).join('')}
-      </table>`).join('')).join('')}
+      ${fotoTablo(`<tr><th>No</th><th>${isEH(l) ? 'Husus' : 'Şart'}</th><th>Durum</th></tr>`,
+        sec.items.filter(deg).map(i => [`<tr><td>${esc(i.no)}</td><td>${i.ust ? `<span class="muted">${esc(i.ust)};</span> ` : ''}${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>`, i.id]))}`).join('')).join('')}
 
     ${ilv.length ? `<h2>5. İlave hususlar</h2>${ilvTablo()}` : ''}
 
@@ -1074,7 +1109,6 @@ function viewReport() {
 
     <div class="sign">
       <div>Denetim elemanı<span>İmza</span></div>
-      ${t.yetkili ? `<div>${esc(t.yetkili)}<span>İşletme yetkilisi – İmza</span></div>` : ''}
     </div>
   </div>`;
 }
@@ -1338,6 +1372,22 @@ document.addEventListener('click', async e => {
   if (ehk && cur) return ehKaldir(ehk.dataset.ehKaldir);
   const item = t.closest('.item');
 
+  const tp = t.closest('[data-toplu]');
+  if (tp && cur) {
+    // Yalnız hiç işaretlenmemiş (ve ekranda görünen) maddelere uygulanır; işaretli olanlara dokunulmaz
+    const k = tp.dataset.toplu, ids = $$('.item[data-id]', tp.closest('.sec')).filter(el => !el.hidden && !cur.answers[el.dataset.id]?.status).map(el => el.dataset.id);
+    if (!ids.length) { toast('Bu başlıkta boş madde kalmadı.'); return; }
+    for (const id of ids) { const a = cur.answers[id] ||= {}; a.status = k; delete a.otoDurum; }
+    scheduleSave(); updateProgress();
+    for (const id of ids) rerenderItem(id);
+    applyFilter();
+    toast(`${ids.length} madde “${STATUS[k].label}” olarak işaretlendi.`, 6000, ['Geri al', () => {
+      for (const id of ids) { const a = cur.answers[id]; if (a?.status !== k) continue; delete a.status; if (!a.note && !a.kalem && !a.secim) delete cur.answers[id]; }
+      scheduleSave(); updateProgress(); for (const id of ids) rerenderItem(id); applyFilter();
+      toast('Geri alındı.');
+    }]);
+    return;
+  }
   const sb = t.closest('[data-status]');
   if (sb && item) {
     const id = item.dataset.id, k = sb.dataset.status;
@@ -1405,6 +1455,7 @@ document.addEventListener('click', async e => {
   if (tb && cur) {
     tab = tb.dataset.tab; cur.aktifListe = tab; scheduleSave();
     renderTab(); window.scrollTo(0, 0);
+    if (aramaModu()) $(`.ara-lh[data-ara-l="${tab}"]:not([hidden])`)?.scrollIntoView({ block: 'start' });
     return;
   }
   const xb = t.closest('[data-close]');
