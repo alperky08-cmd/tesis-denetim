@@ -342,3 +342,29 @@ html.kilitli body>*:not(.kilit){display:none!important}
 .form .eh-grup label.ck{background:#fff}
 .eh-bilgi .tbtn{margin-top:8px}
 .form .eh-grup label{margin-top:0}
+
+/* Rapor: fotoğraflar tablonun arasında ayrı blokta; yazdırırken fotoğraf bölünmez, sığmazsa alt sayfaya geçer */
+.rph-out{border:1px solid #d5dae2;border-top:0;border-bottom:0;padding:2px 8px 8px}
+.rph-out.son{border-bottom:1px solid #d5dae2}
+.rph-out .rphotos{margin-top:0}
+.all.devam{margin-top:0}
+@media print{
+  .rph-out img{break-inside:avoid;page-break-inside:avoid}
+  .all tr{break-inside:avoid;page-break-inside:avoid}
+}
+
+/* Başlıkta boş kalan maddeleri toplu işaretleme */
+.toplu{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 2px 10px;font-size:13px;color:var(--muted)}
+.toplu span{flex-basis:100%}
+.toplu .tbtn{flex:1;justify-content:center;font-weight:600;background:#fff}
+.toplu .s-saglar{color:var(--ok)}.toplu .s-saglamaz{color:var(--no)}.toplu .s-aranmaz{color:var(--na)}
+.sec.tamam .toplu{display:none}
+.toast-act{margin-left:10px;background:none;border:1px solid rgba(255,255,255,.5);color:var(--accent);font-weight:700;border-radius:7px;padding:3px 10px;font-size:14px}
+
+/* Bütün soruları cevaplanan başlık */
+.sec.tamam .fold-h{border-left-color:var(--brand);background:#e6f0f1}
+.sec.tamam .fold-h .c{background:var(--brand);border-color:var(--brand);color:#fff}
+
+/* Tüm sekmelerde arama: sonuçlar sekme adı altında */
+.ara-lh{font-size:13px;font-weight:700;color:#fff;background:var(--brand);border-radius:8px;padding:6px 10px;margin:4px 0 10px}
+.ara-lh ~ .ara-lh{margin-top:16px}
