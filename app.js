@@ -2,8 +2,8 @@
 
 /* ---------- Sabitler ---------- */
 const STATUS = {
-  saglar:   { label: 'Sağlıyor' },
-  saglamaz: { label: 'Sağlamıyor' },
+  saglar:   { label: 'Uygun' },
+  saglamaz: { label: 'Uygun değil' },
   aranmaz:  { label: 'Aranmaz' },
   diger:    { label: 'Diğer' }
 };
@@ -177,7 +177,7 @@ let saveTimer;
    Listedeki sorular dışında denetçinin eklediği tespitler. Sekmeye (liste id'si) bağlı tutulur:
    cur.ilave = { listeId: [{ id, baslik, note, status }] }. Fotoğrafları photos deposunda itemId = ilave id.
    Sekme kapatılınca silinmez; yeniden açılınca geri gelir. Genel madde sayımına girmez. */
-const ILV_ORDER = ['saglar', 'saglamaz'];
+const ILV_ORDER = ORDER;
 const ilvOf = (insp, l) => insp.ilave?.[l] || [];
 const ilvAll = insp => inspLists(insp).flatMap(l => ilvOf(insp, l).map((x, i) => ({ ...x, liste: l, n: i + 1 })));
 const isIlv = id => String(id).startsWith('ilv-');
@@ -283,7 +283,7 @@ function inspCard(i, showProg) {
     ${showProg ? `<div class="insp-prog">📁 ${esc(pr ? pr.ad : 'Programsız denetimler')}</div>` : ''}
     <h3>${highlightHome(i.tesis.ad)}</h3>
     <div class="meta">${esc([i.tesis.tur, i.tesis.sinif, [i.tesis.ilce, i.tesis.il].filter(Boolean).join(' / ')].filter(Boolean).join(' • '))}<br>
-      Denetim: ${fmtDate(i.tarih)} • ${s.done}/${s.total} madde${s.saglamaz ? ` • <b style="color:var(--no)">${s.saglamaz} sağlamıyor</b>` : ''}</div>
+      Denetim: ${fmtDate(i.tarih)} • ${s.done}/${s.total} madde${s.saglamaz ? ` • <b style="color:var(--no)">${s.saglamaz} uygun değil</b>` : ''}</div>
     ${ehLists(i).map(l => `<div class="eh-iz">Eksik husus denetimi • ${esc(ehRef(ehOf(i, l)))}</div>`).join('')}
     <div class="minibar"><span style="width:${pct}%"></span></div>
     <div class="row">
@@ -537,7 +537,7 @@ function itemHTML(it) {
     ${it.kalemler ? kalemHTML(it, a) : ''}
     <div class="seg">${ORDER.map(k => `<button type="button" class="sbtn s-${k} ${st === k ? 'on' : ''}" data-status="${k}">${STATUS[k].label}</button>`).join('')}</div>
     <div class="note" ${showNote ? '' : 'hidden'}>
-      <textarea data-note rows="2" placeholder="${st === 'saglamaz' ? 'Sağlamama gerekçesi / tespit…' : st === 'diger' ? 'Açıklama…' : 'Not…'}">${esc(a.note)}</textarea>
+      <textarea data-note rows="2" placeholder="${st === 'saglamaz' ? 'Uygun olmama gerekçesi / tespit…' : st === 'diger' ? 'Açıklama…' : 'Not…'}">${esc(a.note)}</textarea>
       <div class="warn" ${needWhy && !a.note?.trim() ? '' : 'hidden'}>Bu madde için gerekçe yazmanız önerilir.</div>
     </div>
     <div class="tools">
@@ -554,7 +554,7 @@ function ilvHTML(x, n) {
   return `<article class="item ilave ${x.status ? 'st-' + x.status : ''}" data-ilv="${x.id}">
     <div class="item-head"><span class="no">İlave ${n}</span><input class="ilv-baslik" data-ilv-baslik value="${esc(x.baslik)}" placeholder="Kısa başlık (ör. Havuz çevresinde kırık karo)" enterkeyhint="next"></div>
     <div class="seg ilv-seg">${ILV_ORDER.map(k => `<button type="button" class="sbtn s-${k} ${x.status === k ? 'on' : ''}" data-ilv-status="${k}">${STATUS[k].label}</button>`).join('')}</div>
-    <div class="note"><textarea data-ilv-note rows="3" placeholder="${x.status === 'saglamaz' ? 'Tespit / sağlamama gerekçesi…' : 'Açıklama / tespit…'}">${esc(x.note)}</textarea></div>
+    <div class="note"><textarea data-ilv-note rows="3" placeholder="${x.status === 'saglamaz' ? 'Tespit / uygun olmama gerekçesi…' : 'Açıklama / tespit…'}">${esc(x.note)}</textarea></div>
     <div class="tools">
       <label class="tbtn">📷 Fotoğraf çek<input type="file" accept="image/*" capture="environment" data-ilv-photo hidden></label>
       <label class="tbtn">🖼 Galeriden<input type="file" accept="image/*" multiple data-ilv-photo hidden></label>
@@ -629,7 +629,7 @@ function viewChecklist() {
          <button type="button" id="qClear" aria-label="Aramayı temizle" ${query ? '' : 'hidden'}>×</button>
        </div>
        <div class="chips">
-         ${[['all', 'Tümü'], ['bos', 'Cevaplanmamış'], ['saglamaz', 'Sağlamıyor'], ['diger', 'Diğer'], ['saglar', 'Sağlıyor'], ['aranmaz', 'Aranmaz']]
+         ${[['all', 'Tümü'], ['bos', 'Cevaplanmamış'], ['saglamaz', 'Uygun değil'], ['diger', 'Diğer'], ['saglar', 'Uygun'], ['aranmaz', 'Aranmaz']]
            .map(([k, l]) => `<button type="button" class="chip ${filter === k ? 'on' : ''}" data-filter="${k}">${l}</button>`).join('')}
        </div>
        ${tabsHTML}
@@ -637,7 +637,7 @@ function viewChecklist() {
   renderTab();
 }
 
-const TOPLU = [['saglar', '✓ Sağlıyor'], ['saglamaz', '✕ Sağlamıyor'], ['aranmaz', '– Aranmaz']];
+const TOPLU = [['saglar', '✓ Uygun'], ['saglamaz', '✕ Uygun değil'], ['aranmaz', '– Aranmaz']];
 const secHTML = s => `
     <section class="sec fold closed" data-list="${esc(secListOf(cur, s))}" data-sec="${esc(secKey(s))}" data-fold="${esc(secKey(s))}">
       <h2 class="fold-h" role="button" aria-expanded="false"><span class="t">${esc(secLabel(s))} – ${esc(s.baslik)}</span><span class="c"></span></h2>
@@ -1030,7 +1030,7 @@ function viewReport() {
     });
     return acik ? h + '</table>' : h;
   };
-  const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${curPhotos[id].map(p => `<img src="${p.data}" data-pid="${p.id}" alt="Madde fotoğrafı">`).join('')}</div>` : '';
+  const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${curPhotos[id].map(p => `<div class="rfoto"><img src="${p.data}" data-pid="${p.id}" alt="Madde fotoğrafı"></div>`).join('')}</div>` : '';
   const kalemRap = i => { const k = ans(i.id).kalem || {}; return `<ul class="ropts rkalem">${i.kalemler.map((n, x) => `<li class="${k[x] || 'bos'}">${k[x] === 'var' ? '✓ Var' : k[x] === 'yok' ? '✗ Yok' : '○ İşaretlenmedi'} – ${esc(n)}</li>`).join('')}</ul>`; };
   const optsHTML = i => i.kalemler ? kalemRap(i) : i.secenekler ? `<ul class="ropts">${i.secenekler.map((o, k) => `<li class="${ans(i.id).secim?.includes(k) ? 'on' : ''}">${ans(i.id).secim?.includes(k) ? '☑' : '☐'} ${k + 1}) ${esc(o)}</li>`).join('')}</ul>` : '';
   // Değerlendirilmemiş maddeler raporda yer almaz; sayımlar ve oranlar yalnız değerlendirilenler üzerinden
@@ -1065,7 +1065,7 @@ function viewReport() {
     <a class="btn" href="#/d/${cur.id}">Listeye dön</a>
   </div>
   ${s.bos || eksikGerekce || ilvBos || ilvEksik ? `<div class="alert noprint">
-    ${s.bos ? `${s.bos} madde henüz değerlendirilmedi; bunlar raporda yer almaz.${gizliIz ? ` (${gizliIz} tanesinde not veya fotoğraf var.)` : ''} ` : ''}${eksikGerekce ? `${eksikGerekce} “Sağlamıyor/Diğer” maddesinde gerekçe eksik. ` : ''}${ilvBos ? `${ilvBos} ilave hususta Sağlıyor/Sağlamıyor seçilmedi. ` : ''}${ilvEksik ? `${ilvEksik} “Sağlamıyor” ilave hususta açıklama eksik.` : ''}</div>` : ''}
+    ${s.bos ? `${s.bos} madde henüz değerlendirilmedi; bunlar raporda yer almaz.${gizliIz ? ` (${gizliIz} tanesinde not veya fotoğraf var.)` : ''} ` : ''}${eksikGerekce ? `${eksikGerekce} “Uygun değil/Diğer” maddesinde gerekçe eksik. ` : ''}${ilvBos ? `${ilvBos} ilave hususta durum seçilmedi. ` : ''}${ilvEksik ? `${ilvEksik} “Uygun değil” ilave hususta açıklama eksik.` : ''}</div>` : ''}
   <div class="report">
     <h1>${ehOnly(cur) ? 'EKSİK HUSUS DENETİM RAPORU' : 'TURİZM TESİSİ DENETİM RAPORU'}</h1>
     <div class="sub">${ehLists(cur).length ? ehLists(cur).map(l => `${esc(ehRef(ehOf(cur, l)))}nda tespit edilen eksikliklerin kontrolü`).join('<br>') + (lists.some(l => !isEH(l)) ? '<br>' + esc(lists.filter(l => !isEH(l)).map(l => listTitle(cur, l)).join(' • ')) : '') : esc(lists.map(l => listTitle(cur, l)).join(' • '))}</div>
@@ -1092,7 +1092,7 @@ function viewReport() {
       <tr><th>Ana başlık</th>${ORDER.map(k => `<th>${STATUS[k].label}</th>`).join('')}</tr>
       ${lists.map(l => { const c = listStats(l); return `<tr><td>${esc(listTitle(cur, l))}</td>${ORDER.map(k => `<td data-l="${STATUS[k].label}">${c[k]}</td>`).join('')}</tr>`; }).join('')}
     </table>` : ''}
-    ${ilv.length ? `<p>İlave hususlar: <b>${ilv.length}</b> (${ilv.filter(x => x.status === 'saglar').length} sağlıyor, <b style="color:var(--no)">${ilvNo.length} sağlamıyor</b>).</p>` : ''}
+    ${ilv.length ? `<p>İlave hususlar: <b>${ilv.length}</b> (${ORDER.map(k => [k, ilv.filter(x => x.status === k).length]).filter(([, n]) => n).map(([k, n]) => k === 'saglamaz' ? `<b style="color:var(--no)">${n} uygun değil</b>` : `${n} ${STATUS[k].label.toLocaleLowerCase('tr')}`).join(', ')}).</p>` : ''}
     ${uyum !== null ? `<p>Aranan şartlar içinde uygunluk oranı: <b>%${uyum}</b> (${s.saglar} / ${degerlendirilen}; “Aranmaz” ve “Diğer” hariç).</p>` : ''}
 
     <h2>4. Madde madde değerlendirme</h2>
