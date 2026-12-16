@@ -210,7 +210,7 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .item.ilave.st-saglamaz{border-left-color:var(--no);background:#fff8f7}
 .item.ilave .item-head{align-items:center}
 .ilv-baslik{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:15px;font-weight:600;background:#fff}
-.ilv-seg{grid-template-columns:1fr 1fr!important}
+/* ilave hususlarda da dört durum (v25) */
 .ilv-del{margin-left:auto;color:var(--no)}
 .ilv-add{border:2px dashed var(--brand);color:var(--brand);font-weight:700;background:#fff}
 .ilv-hint{margin:6px 2px 0;text-align:center}
@@ -368,3 +368,12 @@ html.kilitli body>*:not(.kilit){display:none!important}
 /* Tüm sekmelerde arama: sonuçlar sekme adı altında */
 .ara-lh{font-size:13px;font-weight:700;color:#fff;background:var(--brand);border-radius:8px;padding:6px 10px;margin:4px 0 10px}
 .ara-lh ~ .ara-lh{margin-top:16px}
+
+/* Yazdırma: Safari esnek kutu (flex) içindeki resmi sayfa sonunda bölüyor. Yazdırırken fotoğraf listesi düz blok,
+   her fotoğraf kendi kutusunda ve satır içi resim olarak durur; sığmayan fotoğraf bütün hâlinde alt sayfaya geçer. */
+.rfoto{margin:0}
+@media print{
+  .rphotos{display:block!important}
+  .rfoto{display:block;break-inside:avoid;page-break-inside:avoid;text-align:center;margin:0 0 8px;padding-top:2px}
+  .rfoto img,.rphotos .rfoto img{display:inline-block;vertical-align:top;width:auto;max-width:100%;max-height:115mm;margin:0;break-inside:avoid;page-break-inside:avoid}
+}
