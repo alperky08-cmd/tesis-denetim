@@ -55,7 +55,8 @@ const DB = (() => {
     all: st => run(st, 'readonly', s => s.getAll()),
     put: (st, v) => run(st, 'readwrite', s => s.put(v)),
     del: (st, k) => run(st, 'readwrite', s => s.delete(k)),
-    photosOf: id => run('photos', 'readonly', s => s.index('insp').getAll(id))
+    photosOf: id => run('photos', 'readonly', s => s.index('insp').getAll(id)),
+    photoIdsOf: id => run('photos', 'readonly', s => s.index('insp').getAllKeys(id))
   };
 })();
 
@@ -1323,20 +1324,36 @@ async function ehKaldir(l) {
 }
 
 /* ---------- Yedekleme ---------- */
+let yedekSuruyor = false;
 async function exportInspection(id) {
-  await saveNow();
-  const insp = await DB.get('inspections', id);
-  const photos = await DB.photosOf(id);
-  const name = `denetim-${slug(insp.tesis.ad)}-${insp.tarih || today()}.json`;
-  const file = new File([JSON.stringify({ format: 'tesis-denetim', version: 1, inspection: insp, program: insp.programId ? await DB.get('programs', insp.programId) : undefined, photos })], name, { type: 'application/json' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
-  }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(file); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  toast('Yedek dosyası indirildi.');
+  if (yedekSuruyor) return;
+  yedekSuruyor = true;
+  try {
+    await saveNow();
+    const insp = await DB.get('inspections', id);
+    const name = `denetim-${slug(insp.tesis.ad)}-${insp.tarih || today()}.json`;
+    toast('Yedek hazırlanıyor…');
+    // Dosya parça parça kurulur: fotoğraflar tek tek okunup Blob'a eklenir. Böylece tüm fotoğraflar
+    // aynı anda bellekte tek dev metne dönüşmez (çok fotoğraflı denetimde iPhone'da sayfa çöküyordu).
+    const bas = JSON.stringify({ format: 'tesis-denetim', version: 1, inspection: insp, program: insp.programId ? await DB.get('programs', insp.programId) : undefined });
+    let blob = new Blob([bas.slice(0, -1) + ',"photos":[']);
+    const ids = await DB.photoIdsOf(id);
+    for (let i = 0; i < ids.length; i++) {
+      const p = await DB.get('photos', ids[i]);
+      if (p) blob = new Blob([blob, (i ? ',' : '') + JSON.stringify(p)]);
+    }
+    const file = new File([blob, ']}'], name, { type: 'application/json' });
+    blob = null;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast('Yedek dosyası indirildi.');
+  } catch (e) { alert('Yedek alınamadı: ' + (e?.message || 'bilinmeyen hata')); }
+  finally { yedekSuruyor = false; }
 }
 
 async function importFile(file) {
