@@ -1,5 +1,5 @@
 // Görünüm ayarları (boyut ve tema). Sayfa çizilmeden önce head'de uygulanır, böylece renk/boyut sıçraması olmaz.
-// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), tema: 'petrol' | ... }
+// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdf: 70..130 (yüzde, yalnız çıktı), tema: 'petrol' | ... }
 (function () {
   const ANAHTAR = 'tdAyar';
   const TEMALAR = {
@@ -10,7 +10,7 @@
     orman:    { ad: 'Orman yeşili & bal', brand: '#24543a' },
     bordo:    { ad: 'Bordo & hardal', brand: '#6b1f2a' }
   };
-  const VARSAYILAN = { olcek: 100, yazi: 15, tema: 'petrol' };
+  const VARSAYILAN = { olcek: 100, yazi: 15, pdf: 100, tema: 'petrol' };
   const YAZI_TABAN = 15;   // style.css'te madde metni 15px; diğer yazılar aynı oranda değişir
   const oku = () => { try { return { ...VARSAYILAN, ...JSON.parse(localStorage.getItem(ANAHTAR)) }; } catch (e) { return { ...VARSAYILAN }; } };
   function uygula(a) {
@@ -19,6 +19,7 @@
     kok.style.setProperty('--olcek', olcek / 100);
     const yazi = Math.min(17, Math.max(6, Math.round(+a.yazi) || YAZI_TABAN));
     kok.style.setProperty('--yazi', yazi / YAZI_TABAN);
+    kok.style.setProperty('--pdf', Math.min(130, Math.max(70, +a.pdf || 100)) / 100);
     const tema = TEMALAR[a.tema] ? a.tema : 'petrol';
     if (tema === 'petrol') delete kok.dataset.tema; else kok.dataset.tema = tema;
     const tc = document.querySelector('meta[name="theme-color"]');

@@ -332,6 +332,16 @@ function viewAyarlar() {
       <div class="ay-deger" id="ayYaziDeger">${yaziEtiket(a.yazi)}</div>
     </div>
     <div class="card">
+      <h3 class="ay-b">PDF rapor boyutu</h3>
+      <p class="small muted" style="margin:0 0 12px">Yalnız yazdırılan / PDF'e kaydedilen raporu etkiler: yazılar, tablolar ve fotoğraflar birlikte küçülür ya da büyür. Küçültünce rapor daha az sayfa tutar.</p>
+      <div class="ay-olcek">
+        <span class="small muted">Küçük</span>
+        <input type="range" id="ayPdf" min="70" max="130" step="5" value="${a.pdf}" aria-label="PDF rapor boyutu">
+        <span class="small muted">Büyük</span>
+      </div>
+      <div class="ay-deger" id="ayPdfDeger">${pdfEtiket(a.pdf)}</div>
+    </div>
+    <div class="card">
       <h3 class="ay-b">Önizleme</h3>
       <div class="item ay-ornek"><div class="item-head"><span class="no">12.3</span><p>Örnek madde: Odalarda yeterli aydınlatma bulunur.</p></div></div>
     </div>
@@ -340,10 +350,11 @@ function viewAyarlar() {
       <div class="ay-temalar" id="ayTemalar"></div>
     </div>
     <button type="button" class="btn block" data-ayar-sifirla>Varsayılan görünüme dön</button>
-    <p class="small muted" style="margin-top:10px">Ayarlar bu cihazda saklanır; raporun çıktısını (PDF) etkilemez.</p>
+    <p class="small muted" style="margin-top:10px">Ayarlar bu cihazda saklanır. Görünüm ve yazı boyutu PDF'i etkilemez; PDF için yukarıdaki ayrı ayar kullanılır.</p>
   </div>`;
   ayarTemaCiz();
 }
+const pdfEtiket = v => `%${v}${+v === 100 ? ' (varsayılan)' : ''}`;
 const yaziEtiket = v => `${v} punto${+v === AYAR.YAZI_TABAN ? ' (varsayılan)' : ''}`;
 function ayarTemaCiz() {
   const box = $('#ayTemalar'); if (!box) return;
@@ -1710,6 +1721,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.matches('[data-eh-f]')) return ehAlan(t);
   if (t.id === 'q') { setQuery(t.value); return; }
+  if (t.id === 'ayPdf') { AYAR.set({ pdf: +t.value }); $('#ayPdfDeger').textContent = pdfEtiket(t.value); return; }
   if (t.id === 'ayYazi') { AYAR.set({ yazi: +t.value }); $('#ayYaziDeger').textContent = yaziEtiket(t.value); return; }
   if (t.id === 'ayOlcek') { AYAR.set({ olcek: +t.value }); $('#ayOlcekDeger').textContent = '%' + t.value; return; }
   if (t.id === 'homeQ') { homeQuery = t.value; $('#homeQClear').hidden = !t.value; renderHomeList(); return; }

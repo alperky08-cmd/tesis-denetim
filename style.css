@@ -383,7 +383,7 @@ html.kilitli body>*:not(.kilit){display:none!important}
 
 /* Görünüm ayarları (sw v28): boyut çubuğu ve tema renkleri. Değerler ayar.js'de html'e yazılır. */
 .top,main{zoom:var(--olcek,1)}
-@media print{.top,main{zoom:1}}
+@media print{.top{zoom:1}main{zoom:var(--pdf,1)}}   /* PDF boyutu ayrı ayardan (sw v29) */
 html[data-tema="lacivert"]{--bg:#eceff4;--ink:#18243a;--muted:#5d6a80;--line:#d3d9e3;--brand:#1e3a5f;--brand2:#16304f;--accent:#ff8a65}
 html[data-tema="antrasit"]{--bg:#eef0f2;--ink:#1f2328;--muted:#5f6770;--line:#d5d9de;--brand:#2d333b;--brand2:#22272e;--accent:#3cc1b4}
 html[data-tema="murdum"]{--bg:#f1edf1;--ink:#2a1e2c;--muted:#6e6072;--line:#ddd3de;--brand:#4a2c4f;--brand2:#3b2240;--accent:#e0b44c}
