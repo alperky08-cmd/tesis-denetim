@@ -29,17 +29,23 @@
 <div id="lightbox" class="lightbox" hidden>
   <img alt="">
   <div class="lb-bilgi" hidden>
+    <div class="lb-damga">
+      <label for="lb-damga-metin">Tarih, saat ve başlık yazısı</label>
+      <input id="lb-damga-metin" maxlength="120" autocomplete="off">
+      <div class="muted small lb-damga-not"></div>
+    </div>
     <label for="lb-bilgi-metin">Fotoğrafa yazılacak bilgi</label>
     <textarea id="lb-bilgi-metin" rows="3" maxlength="200" placeholder="Örn. 214 nolu oda, banyo tavanında rutubet"></textarea>
-    <div class="muted small">Tarih, saat ve madde numarasının üstüne yazılır. Sonradan değiştirebilir ya da silip kaldırabilirsiniz.</div>
+    <div class="muted small">Tarih, saat ve başlık yazısının üstüne yazılır. Sonradan değiştirebilir ya da silip kaldırabilirsiniz.</div>
     <div class="lb-actions">
       <button type="button" class="btn primary" data-lb="bilgi-kaydet">Fotoğrafa yaz</button>
+      <button type="button" class="btn" data-lb="damga-oto" hidden>Otomatik yazıya dön</button>
       <button type="button" class="btn" data-lb="bilgi-iptal">Vazgeç</button>
     </div>
   </div>
   <div class="lb-actions ana">
     <button type="button" class="btn primary" data-lb="save">Telefona kaydet</button>
-    <button type="button" class="btn" data-lb="bilgi">✎ Bilgi ekle</button>
+    <button type="button" class="btn" data-lb="bilgi">✎ Yazıyı düzenle</button>
     <button type="button" class="btn danger" data-lb="del">Fotoğrafı sil</button>
     <button type="button" class="btn" data-lb="close">Kapat</button>
   </div>
