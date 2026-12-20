@@ -318,7 +318,7 @@ async function viewHome() {
       Kayıtlar ve fotoğraflar yalnızca bu cihazda tutulur, internet olmadan da çalışır.
       Cihaz değiştirmeden önce ya da tarayıcı verilerini silmeden önce “Yedekle” ile dosya alın.
       <div class="row" style="margin-top:10px">
-        <label class="btn sm">Yedekten geri yükle<input type="file" accept=".json,application/json" id="importFile" hidden></label>
+        <label class="btn sm">Yedekten geri yükle<input type="file" accept=".json,application/json" id="importFile" multiple hidden></label>
       </div>
     </div>`;
   renderHomeList();
@@ -359,6 +359,8 @@ async function viewProgram(pr) {
     <div class="prog-info small muted">${pr ? `Başlangıç: <b>${fmtDate(pr.baslangic)}</b> • ` : 'Bir programa bağlı olmayan denetimler. “Taşı” ile programa alabilirsiniz. • '}${list.length} denetim</div>
     <a class="btn primary block" href="#/yeni/${pr ? pr.id : ''}" style="margin-bottom:8px">+ Yeni denetim başlat</a>
     <a class="btn block eh-btn" href="#/eh/${pr ? pr.id : '-'}" style="margin-bottom:12px">📄 Eksik husus denetimi (Word'den yükle)</a>
+    ${list.length ? `<button type="button" class="btn block" data-toplu-yedek="${pr ? pr.id : '-'}" style="margin-bottom:12px">🗂 Toplu yedekle (${list.length} denetim, her biri ayrı dosya)</button>
+    <div class="card toplu-panel" id="topluPanel" hidden></div>` : ''}
     ${list.map(i => inspCard(i, false)).join('') || '<div class="empty">Bu programda henüz denetim yok.<br>“Yeni denetim başlat” ile tesis denetimi ekleyin.</div>'}
     ${pr || list.length ? `<button type="button" class="btn danger block" data-prog-del style="margin-top:20px">${pr ? 'Programı sil' : 'Klasörü sil'}</button>
     <div class="card delpanel" id="delPanel" hidden>
@@ -371,6 +373,8 @@ async function viewProgram(pr) {
       : `<button type="button" class="btn danger block" data-pdel="tasi" style="margin-top:8px">Programı sil</button>`}
       <button type="button" class="btn block" data-pdel-iptal style="margin-top:8px">Vazgeç</button>
     </div>` : ''}`;
+  if (toplu && toplu.progId !== (pr ? pr.id : '-')) toplu = null;   // başka programın yarım kalmış toplu yedeği bırakılır
+  topluCiz();
 }
 
 async function viewProgForm(pr, progsiz) {
@@ -478,7 +482,7 @@ function viewInfo(insp, yeniProg) {
     <label>İşletme yetkilisi</label><input name="yetkili" value="${esc(t.yetkili)}">
     <label>İşletme yetkilisi iletişim bilgileri</label><input name="yetkiliIletisim" placeholder="Telefon, e-posta" value="${esc(t.yetkiliIletisim)}">
     <div class="two">
-      <div><label>Denetim tarihi</label><input type="date" name="tarih" value="${esc(insp?.tarih || today())}"></div>
+      <div><label>Denetim tarihi</label><input type="date" name="tarih" value="${esc(insp ? insp.tarih || '' : today())}"></div>
       <div><label>Denetim nedeni</label><input name="neden" placeholder="ör. Rutin denetim" value="${esc(insp?.neden)}"></div>
     </div>
     <label>Diğer açıklamalar</label>
@@ -862,31 +866,64 @@ async function compressPhoto(file, stamp) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-// Fotoğraftaki bilgi metnini yazar/değiştirir; boş metin bilgiyi kaldırır
-async function fotoBilgiYaz(p, bilgi) {
+// Damga yazısı (tarih-saat • başlık) yalnız damgasız şeridi saklanan fotoğraflarda yeniden yazılabilir.
+// p.stampZaman: çekim anının tarih-saati; p.stampElle: denetçi yazıyı elle değiştirdi (başlık değişince ezilmez).
+const damgaDegisir = p => !!p.alt && typeof p.stamp === 'string';
+const damgaZaman = p => p.stampZaman || String(p.stamp || '').split(' • ')[0];
+const ilvEtiket = ilv => `İlave ${ilv.i + 1}${ilv.x.baslik?.trim() ? ' – ' + ilv.x.baslik.trim().slice(0, 40) : ''}`;
+function otoDamga(p) {
+  const ilv = isIlv(p.itemId) ? findIlv(p.itemId) : null;
+  const it = ilv ? null : allItems(cur).find(i => i.id === p.itemId);
+  return `${damgaZaman(p)} • ${ilv ? ilvEtiket(ilv) : `Md. ${it?.no}`}`;
+}
+// Fotoğraftaki yazıları (damga ve bilgi metni) yeniden çizer; boş bilgi metni bilgiyi kaldırır.
+// ek: kayda eklenecek alanlar (ör. stampElle). stamp yalnız damgaDegisir(p) ise değişir.
+async function fotoYaziYaz(p, bilgi, stamp = p.stamp, ek = {}) {
+  if (!damgaDegisir(p)) stamp = p.stamp;
   const img = await resimYukle(p.data);
   const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
   const g = c.getContext('2d'); g.drawImage(img, 0, 0);
   let { alt, altY } = p;
   if (alt) g.drawImage(await resimYukle(alt), 0, altY);
   else ({ alt, altY } = seritAl(c));   // eski fotoğraf: mevcut hâli (eski damgasıyla) temel alınır
-  damgaCiz(g, c.width, c.height, p.stamp || '', bilgi);
-  const yeni = { ...p, data: jpegKaydet(c), alt, altY, bilgi: bilgi || undefined };
+  damgaCiz(g, c.width, c.height, stamp || '', bilgi);
+  const yeni = { ...p, ...ek, data: jpegKaydet(c), alt, altY, bilgi: bilgi || undefined, ...(typeof stamp === 'string' ? { stamp } : {}) };
+  if (yeni.stampElle === false) delete yeni.stampElle;
   await DB.put('photos', yeni);
   const arr = curPhotos[p.itemId] || [], k = arr.findIndex(x => x.id === p.id);
   if (k >= 0) arr[k] = yeni;
   return yeni;
 }
 
+// İlave husus başlığı değişince o maddedeki fotoğrafların damgasındaki başlık da güncellenir.
+// Elle düzenlenmiş damgalara dokunulmaz.
+let damgaSirasi = Promise.resolve();
+function ilvDamgaGuncelle(ilvId) {
+  damgaSirasi = damgaSirasi.then(async () => {
+    if (!cur) return;
+    for (const p of [...(curPhotos[ilvId] || [])]) {
+      if (!damgaDegisir(p) || p.stampElle) continue;
+      const yeni = otoDamga(p);
+      if (yeni === p.stamp) continue;
+      try {
+        const y = await fotoYaziYaz(p, p.bilgi || '', yeni);
+        $$(`img[data-pid="${p.id}"]`).forEach(img => { img.src = y.data; });
+      } catch (e) { console.warn('damga yazılamadı', e); }
+    }
+  });
+  return damgaSirasi;
+}
+
 async function addPhotos(itemId, files) {
   const it = allItems(cur).find(i => i.id === itemId);
   const ilv = isIlv(itemId) ? findIlv(itemId) : null;
-  const etiket = ilv ? `İlave ${ilv.i + 1}${ilv.x.baslik?.trim() ? ' – ' + ilv.x.baslik.trim().slice(0, 40) : ''}` : `Md. ${it?.no}`;
+  const etiket = ilv ? ilvEtiket(ilv) : `Md. ${it?.no}`;
   for (const f of files) {
     try {
-      const stamp = `${new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} • ${etiket}`;
+      const stampZaman = new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
+      const stamp = `${stampZaman} • ${etiket}`;
       const ph = await compressPhoto(f, stamp);
-      const p = { id: uid(), inspId: cur.id, itemId, ...ph, stamp, created: Date.now() };
+      const p = { id: uid(), inspId: cur.id, itemId, ...ph, stamp, stampZaman, created: Date.now() };
       await DB.put('photos', p);
       (curPhotos[itemId] ||= []).push(p);
     } catch (e) { toast('Fotoğraf eklenemedi: ' + (e?.message || 'bilinmeyen hata')); }
@@ -910,8 +947,15 @@ function lbBilgiModu(acik) {
   const lb = $('#lightbox');
   lb.classList.toggle('editing', acik);
   $('.lb-bilgi', lb).hidden = !acik; $('.lb-actions.ana', lb).hidden = acik;
-  $('[data-lb="bilgi"]', lb).textContent = lbPhoto?.bilgi ? '✎ Bilgiyi düzenle' : '✎ Bilgi ekle';
-  if (acik) { const ta = $('.lb-bilgi textarea', lb); ta.value = lbPhoto?.bilgi || ''; ta.focus(); }
+  if (acik) {
+    const p = lbPhoto || {}, d = $('#lb-damga-metin'), ok = damgaDegisir(p);
+    d.value = ok ? p.stamp : ''; d.disabled = !ok;
+    d.placeholder = ok ? 'Boş bırakırsanız fotoğrafta tarih yazısı olmaz' : '';
+    $('.lb-damga-not', lb).textContent = !ok ? 'Bu fotoğraf eski sürümde çekildiği için tarih yazısı değiştirilemez.'
+      : p.stampElle ? 'Elle düzenlendi. İlave husus başlığı değişse de bu yazı korunur.' : 'Otomatik yazıldı. İstediğiniz gibi değiştirebilirsiniz.';
+    $('[data-lb="damga-oto"]', lb).hidden = !(ok && p.stampElle);
+    const ta = $('.lb-bilgi textarea', lb); ta.value = p.bilgi || ''; ta.focus();
+  }
 }
 function fotoYenile(itemId) {
   if (location.hash.endsWith('/rapor')) { const y = window.scrollY; viewReport(); window.scrollTo(0, y); }
@@ -938,8 +982,6 @@ async function savePhoto(p) {
 /* ---------- Tutanak: tespit edilen eksiklikler ---------- */
 const ilkBuyuk = x => x ? x[0].toLocaleUpperCase('tr') + x.slice(1) : x;
 const ilkKucuk = x => !x || /^(Bakanlık|Yönetmeli|Tebliğ|Türkiye|[A-ZÇĞİÖŞÜ]{2,})/.test(x) ? x : x[0].toLocaleLowerCase('tr') + x.slice(1);
-const kelimeler = x => x.toLocaleLowerCase('tr').replace(/[^a-zçğıöşü0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2).map(w => w.slice(0, 5));
-const ayniAnlam = (a, b) => { const k = kelimeler(b), w = kelimeler(a); return w.length && w.filter(x => k.includes(x)).length / w.length >= 0.8; };
 const dayanakOf = sec => sec.liste === 'evraklar' ? '' : /^T/.test(String(sec.madde)) ? `Tebliğ Md. ${String(sec.madde).slice(1)}` : `Yönetmelik Md. ${sec.madde}`;
 // Sağlanmayan her madde ve ilave husus için tutanağa hazır cümle.
 // tur: 'kalip' (yalnız şart kalıbı), 'not' (not cümleye çevrildi), 'ham' (not çevrilemedi, olduğu gibi yazıldı), 'elle' (denetçi düzenledi)
@@ -960,11 +1002,13 @@ function eksiklikler(insp) {
       const yok = i.kalemler ? i.kalemler.filter((_, x) => (a.kalem || {})[x] === 'yok') : [];
       const ek = yok.length ? ': ' + yok.map(ilkKucuk).join(', ') : '';
       const not = (a.note || '').trim();
-      const nc = not && window.notCumle?.(not);
       let metin, tur = 'kalip';
-      if (!not || (nc && ayniAnlam(nc, kalip))) metin = `${ilkBuyuk(kalip)} tespit edilmiştir${ek}.`;   // not şartı tekrar ediyorsa yalnız kalıp
-      else if (nc) { metin = `${ilkBuyuk(nc)} tespit edilmiş olup ${ilkKucuk(kalip)} belirlenmiştir${ek}.`; tur = 'not'; }
-      else { metin = `${ilkBuyuk(not.replace(/[.\s]+$/, ''))}. Bu kapsamda ${ilkKucuk(kalip)} tespit edilmiştir${ek}.`; tur = 'ham'; }
+      if (!not) metin = `${ilkBuyuk(kalip)} tespit edilmiştir${ek}.`;
+      else {
+        // Not doluysa: notun tamamı + ". " + maddenin mevzuat metni. Cümleyi denetçi raporda düzenler.
+        const mevzuat = String(i.text || '').trim().replace(/[.\s]+$/, '');
+        metin = `${ilkBuyuk(not.replace(/[.\s]+$/, ''))}. ${ilkBuyuk(mevzuat)}${ek}.`; tur = 'ham';
+      }
       out.push({ key: i.id, oto: metin, tur, dayanak: dayanakOf(sec) });
     }
     ilvOf(insp, l).forEach(x => {
@@ -1206,7 +1250,7 @@ function ehCiz() {
   const box = $('#ehListe'); if (!box) return;
   const n = ehTaslak.length;
   box.innerHTML = ehTaslak.map(ehKart).join('') + (n ? `<div class="card form eh-son">
-      ${ehHedef ? '' : `<label>Bu denetimlerin tarihi</label><input type="date" id="ehTarih" value="${today()}">`}
+      ${ehHedef ? '' : `<label>Bu denetimlerin tarihi <span class="muted small">(isteğe bağlı, sonradan “Düzenle”den de girilebilir)</span></label><input type="date" id="ehTarih" value="">`}
       <button type="button" class="btn primary block" data-eh="olustur" style="margin-top:12px"></button>
       <p class="small muted">${ehHedef ? 'Var olan işaretlemeler, notlar ve fotoğraflar korunur.' : 'Her denetimde yalnız bu maddelerden oluşan “Eksik hususlar” sekmesi açılır. İsterseniz sonradan “Bilgiler”den başka kontrol listeleri de ekleyebilirsiniz.'}</p>
     </div>` : '');
@@ -1278,7 +1322,7 @@ async function ehOlustur() {
     location.hash = `#/d/${insp.id}`;
     return;
   }
-  const tarih = $('#ehTarih').value || today();
+  const tarih = $('#ehTarih').value || '';
   const g = ehGruplar(), insps = {};
   ehTaslak.forEach((d, k) => {
     let insp = insps[g[k]];
@@ -1287,7 +1331,7 @@ async function ehOlustur() {
         id: uid(), created: Date.now(), updated: Date.now(),
         checklistId: EH, checklistAd: EH_INFO.ad, sections: [], answers: {}, genel: '',
         tesis: { ad: d.ad.trim(), tur: '', sinif: d.sinif.trim() },
-        tarih, neden: 'Eksik husus denetimi'
+        tarih, neden: ''
       };
       if (ehProg) insp.programId = ehProg;
     }
@@ -1325,38 +1369,115 @@ async function ehKaldir(l) {
 
 /* ---------- Yedekleme ---------- */
 let yedekSuruyor = false;
+// Bir denetimin yedek dosyasını kurar. Dosya parça parça kurulur: fotoğraflar tek tek okunup Blob'a eklenir.
+// Böylece tüm fotoğraflar aynı anda bellekte tek dev metne dönüşmez (çok fotoğraflı denetimde iPhone'da sayfa çöküyordu).
+async function yedekDosyasi(id, adlar) {
+  const insp = await DB.get('inspections', id);
+  let name = `denetim-${slug(insp.tesis.ad)}-${insp.tarih || today()}`;
+  if (adlar) { let n = name, k = 2; while (adlar.has(n)) n = `${name}-${k++}`; adlar.add(n); name = n; }   // aynı adlı iki dosya olmasın
+  name += '.json';
+  const bas = JSON.stringify({ format: 'tesis-denetim', version: 1, inspection: insp, program: insp.programId ? await DB.get('programs', insp.programId) : undefined });
+  let blob = new Blob([bas.slice(0, -1) + ',"photos":[']);
+  const ids = await DB.photoIdsOf(id);
+  for (let i = 0; i < ids.length; i++) {
+    const p = await DB.get('photos', ids[i]);
+    if (p) blob = new Blob([blob, (i ? ',' : '') + JSON.stringify(p)]);
+  }
+  return new File([blob, ']}'], name, { type: 'application/json' });
+}
+// Dosyaları paylaşım menüsüyle (iPhone: "Dosyalar'a Kaydet") verir; olmazsa ayrı ayrı indirir.
+// Dönüş: 'paylasildi' | 'iptal' | 'indirildi'
+async function dosyalariVer(files) {
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try { await navigator.share({ files, ...(files.length === 1 ? { title: files[0].name } : {}) }); return 'paylasildi'; }
+    catch (e) { if (e.name === 'AbortError') return 'iptal'; }
+  }
+  for (let i = 0; i < files.length; i++) {
+    if (i) await new Promise(r => setTimeout(r, 700));   // tarayıcı art arda indirmeleri engellemesin
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(files[i]); a.download = files[i].name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  return 'indirildi';
+}
 async function exportInspection(id) {
   if (yedekSuruyor) return;
   yedekSuruyor = true;
   try {
     await saveNow();
-    const insp = await DB.get('inspections', id);
-    const name = `denetim-${slug(insp.tesis.ad)}-${insp.tarih || today()}.json`;
     toast('Yedek hazırlanıyor…');
-    // Dosya parça parça kurulur: fotoğraflar tek tek okunup Blob'a eklenir. Böylece tüm fotoğraflar
-    // aynı anda bellekte tek dev metne dönüşmez (çok fotoğraflı denetimde iPhone'da sayfa çöküyordu).
-    const bas = JSON.stringify({ format: 'tesis-denetim', version: 1, inspection: insp, program: insp.programId ? await DB.get('programs', insp.programId) : undefined });
-    let blob = new Blob([bas.slice(0, -1) + ',"photos":[']);
-    const ids = await DB.photoIdsOf(id);
-    for (let i = 0; i < ids.length; i++) {
-      const p = await DB.get('photos', ids[i]);
-      if (p) blob = new Blob([blob, (i ? ',' : '') + JSON.stringify(p)]);
-    }
-    const file = new File([blob, ']}'], name, { type: 'application/json' });
-    blob = null;
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(file); a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    toast('Yedek dosyası indirildi.');
+    const file = await yedekDosyasi(id);
+    if (await dosyalariVer([file]) === 'indirildi') toast('Yedek dosyası indirildi.');
   } catch (e) { alert('Yedek alınamadı: ' + (e?.message || 'bilinmeyen hata')); }
   finally { yedekSuruyor = false; }
 }
 
-async function importFile(file) {
+/* Toplu yedekleme: programdaki her denetim için AYRI yedek dosyası kurulur ve hepsi tek paylaşımla verilir.
+   Dosyalar önce hazırlanır, sonra "Kaydet" düğmesine basılır (paylaşım menüsü yeni bir dokunuş ister).
+   Bellek dolmasın diye dosyalar en fazla TOPLU_SINIR boyutunda partilere ayrılır; çoğu programda tek parti olur. */
+const TOPLU_SINIR = 150 * 1024 * 1024;
+let toplu = null;   // { progId, ids, sira, adlar, parti: [File], partiNo, verilen }
+const boyutYaz = b => b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+async function topluBaslat(progId) {
+  if (yedekSuruyor) return;
+  await saveNow();
+  const ids = (await DB.all('inspections')).filter(i => progId !== '-' ? i.programId === progId : !progOfInsp(i)).sort(inspSort).map(i => i.id);
+  if (!ids.length) { toast('Bu programda yedeklenecek denetim yok.'); return; }
+  toplu = { progId, ids, sira: 0, adlar: new Set(), parti: [], partiNo: 0, verilen: 0 };
+  await topluHazirla();
+}
+async function topluHazirla() {
+  const tp = toplu; if (!tp) return;
+  yedekSuruyor = true;
+  tp.parti = []; tp.partiNo++;
+  let boyut = 0;
+  try {
+    while (tp.sira < tp.ids.length && toplu === tp) {
+      topluCiz(`Hazırlanıyor… ${tp.sira + 1} / ${tp.ids.length}`);
+      const f = await yedekDosyasi(tp.ids[tp.sira], tp.adlar);
+      tp.parti.push(f); tp.sira++; boyut += f.size;
+      if (boyut >= TOPLU_SINIR) break;
+    }
+  } catch (e) { alert('Yedek hazırlanamadı: ' + (e?.message || 'bilinmeyen hata')); toplu = null; }
+  finally { yedekSuruyor = false; }
+  topluCiz();
+}
+function topluCiz(durum) {
+  const box = $('#topluPanel'); if (!box) return;
+  const tp = toplu;
+  if (!tp || tp.progId !== (location.hash.split('/')[2] || '')) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  if (durum) { box.innerHTML = `<b>Toplu yedek</b><p class="small muted" style="margin:6px 0 0">${durum}</p>`; return; }
+  const n = tp.parti.length, ilk = tp.verilen + 1, son = tp.verilen + n, kalan = tp.ids.length - tp.sira;
+  const boyut = tp.parti.reduce((t, f) => t + f.size, 0);
+  const cokParti = tp.partiNo > 1 || kalan > 0;
+  box.innerHTML = `<b>Toplu yedek hazır</b>
+    <p class="small muted" style="margin:6px 0 8px">${cokParti ? `${ilk}–${son}. denetimler (toplam ${tp.ids.length}). ` : ''}${n} ayrı dosya, ${boyutYaz(boyut)}. iPhone'da açılan menüden “Dosyalar'a Kaydet”i seçin; hepsi tek seferde kaydedilir.</p>
+    <button type="button" class="btn primary block" data-toplu-ver>⬇ ${n} yedek dosyasını kaydet / paylaş</button>
+    <details style="margin-top:8px"><summary class="small">Dosyalar</summary><ol class="tp-liste small">${tp.parti.map(f => `<li>${esc(f.name)} <span class="muted">(${boyutYaz(f.size)})</span></li>`).join('')}</ol></details>
+    <button type="button" class="btn block" data-toplu-iptal style="margin-top:8px">Kapat</button>`;
+}
+async function topluVer(btn) {
+  const tp = toplu; if (!tp || !tp.parti.length || btn.disabled) return;
+  btn.disabled = true;
+  const sonuc = await dosyalariVer(tp.parti);
+  btn.disabled = false;
+  if (sonuc === 'iptal') return;
+  tp.verilen += tp.parti.length; tp.parti = [];
+  if (tp.sira < tp.ids.length) { toast(`${tp.verilen} dosya kaydedildi, sıradakiler hazırlanıyor…`); return topluHazirla(); }
+  toast(sonuc === 'indirildi' ? `${tp.ids.length} yedek dosyası indirildi.` : `${tp.ids.length} yedek dosyası verildi.`, 3500);
+  toplu = null; topluCiz();
+}
+
+// Birden çok yedek dosyası seçilebilir (toplu yedekten geri dönüş)
+async function importFiles(files) {
+  let n = 0;
+  for (const f of files) if (await importFile(f, files.length > 1)) n++;
+  if (files.length > 1) toast(`${n} / ${files.length} denetim geri yüklendi.`, 3500);
+  route();
+}
+async function importFile(file, coklu) {
   try {
     const d = JSON.parse(await file.text());
     if (d.format !== 'tesis-denetim' || !d.inspection?.id) throw new Error('Bu dosya bir denetim yedeği değil.');
@@ -1367,9 +1488,9 @@ async function importFile(file) {
     if (d.program?.id && !(await DB.get('programs', d.program.id))) await DB.put('programs', d.program);
     await DB.put('inspections', d.inspection);
     for (const p of d.photos || []) await DB.put('photos', p);
-    toast('Denetim geri yüklendi.');
-    route();
-  } catch (e) { alert('Yedek yüklenemedi: ' + e.message); }
+    if (!coklu) toast('Denetim geri yüklendi.');
+    return true;
+  } catch (e) { alert(`Yedek yüklenemedi${coklu ? ` (${file.name})` : ''}: ` + e.message); return false; }
 }
 
 async function deleteInspection(id) {
@@ -1445,8 +1566,10 @@ document.addEventListener('click', async e => {
     for (const p of ph) await DB.del('photos', p.id);
     delete curPhotos[f.x.id];
     cur.ilave[f.l].splice(f.i, 1);
+    const sonrakiler = (cur.ilave[f.l] || []).slice(f.i).map(x => x.id);   // numaraları kaydı, damgaları güncellenir
     if (!cur.ilave[f.l].length) delete cur.ilave[f.l];
     await saveNow(); rerenderIlvBlock();
+    for (const id of sonrakiler) ilvDamgaGuncelle(id);
     return;
   }
   const kb = t.closest('[data-kalem], [data-kalem-all]');
@@ -1517,18 +1640,25 @@ document.addEventListener('click', async e => {
   if (lb?.dataset.lb === 'save') { if (lbPhoto) savePhoto(lbPhoto); return; }
   if (lb?.dataset.lb === 'bilgi') { lbBilgiModu(true); return; }
   if (lb?.dataset.lb === 'bilgi-iptal') { lbBilgiModu(false); return; }
-  if (lb?.dataset.lb === 'bilgi-kaydet') {
+  if (lb?.dataset.lb === 'bilgi-kaydet' || lb?.dataset.lb === 'damga-oto') {
     if (!lbPhoto || lb.disabled) return;
-    const metin = $('.lb-bilgi textarea').value.trim();
-    if (metin === (lbPhoto.bilgi || '')) { lbBilgiModu(false); return; }
-    lb.disabled = true; lb.textContent = 'Yazılıyor…';
+    const metin = $('.lb-bilgi textarea').value.trim(), p = lbPhoto, ok = damgaDegisir(p);
+    const oto = lb.dataset.lb === 'damga-oto';
+    let stamp = p.stamp, ek = {};
+    if (ok && oto) { stamp = otoDamga(p); ek = { stampElle: false }; }
+    else if (ok) {
+      const d = $('#lb-damga-metin').value.trim();
+      if (d !== p.stamp) { stamp = d; ek = { stampElle: true }; }
+    }
+    if (metin === (p.bilgi || '') && stamp === p.stamp && !oto) { lbBilgiModu(false); return; }
+    lb.disabled = true; const yazi = lb.textContent; lb.textContent = 'Yazılıyor…';
     try {
-      const yeni = await fotoBilgiYaz(lbPhoto, metin);
+      const yeni = await fotoYaziYaz(p, metin, stamp, ek);
       lbPhoto = { ...yeni }; $('#lightbox img').src = yeni.data;
       fotoYenile(yeni.itemId);
-      toast(metin ? 'Bilgi fotoğrafa yazıldı.' : 'Bilgi fotoğraftan kaldırıldı.');
-    } catch (e) { toast('Bilgi yazılamadı: ' + (e?.message || 'bilinmeyen hata')); }
-    lb.disabled = false; lb.textContent = 'Fotoğrafa yaz';
+      toast('Fotoğraftaki yazı güncellendi.');
+    } catch (e) { toast('Yazı güncellenemedi: ' + (e?.message || 'bilinmeyen hata')); }
+    lb.disabled = false; lb.textContent = yazi;
     lbBilgiModu(false);
     return;
   }
@@ -1558,6 +1688,11 @@ document.addEventListener('click', async e => {
   if (t.closest('[data-pdel-iptal]')) { $('#delPanel').hidden = true; return; }
   const pdl = t.closest('[data-pdel]');
   if (pdl) return deleteFolder(pdl.dataset.pdel);
+  const ty = t.closest('[data-toplu-yedek]');
+  if (ty) { if (!toplu) topluBaslat(ty.dataset.topluYedek); else $('#topluPanel')?.scrollIntoView({ block: 'center' }); return; }
+  const tv = t.closest('[data-toplu-ver]');
+  if (tv) return topluVer(tv);
+  if (t.closest('[data-toplu-iptal]')) { toplu = null; topluCiz(); return; }
   const ex = t.closest('[data-export]');
   if (ex) return exportInspection(ex.dataset.export);
   const del = t.closest('[data-delete]');
@@ -1602,7 +1737,9 @@ document.addEventListener('input', e => {
 
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.matches('[data-ilv-photo]') && t.files.length) {
+  if (t.matches('[data-ilv-baslik]')) {
+    ilvDamgaGuncelle(t.closest('.item').dataset.ilv);
+  } else if (t.matches('[data-ilv-photo]') && t.files.length) {
     addPhotos(t.closest('.item').dataset.ilv, Array.from(t.files));
   } else if (t.matches('[data-photo]') && t.files.length) {
     const id = t.closest('.item').dataset.id;
@@ -1622,7 +1759,7 @@ document.addEventListener('change', e => {
     scheduleSave(); updateProgress(); rerenderItem(id);
   } else if (t.matches('[data-move-sel]')) {
     moveInspection(t.dataset.moveSel, t.value);
-  } else if (t.id === 'importFile' && t.files[0]) importFile(t.files[0]);
+  } else if (t.id === 'importFile' && t.files.length) importFiles(Array.from(t.files));
   else if (t.matches('[data-eh-birlestir]')) { ehTaslak[+t.closest('.eh-kart').dataset.k].birlestir = +t.value; ehGrupNotlari(); }
   else if (t.matches('[data-eh-file]') && t.files.length) { ehDosyalar(Array.from(t.files)); t.value = ''; }
 });
