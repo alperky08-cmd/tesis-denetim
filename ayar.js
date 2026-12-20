@@ -1,5 +1,5 @@
 // Görünüm ayarları (boyut ve tema). Sayfa çizilmeden önce head'de uygulanır, böylece renk/boyut sıçraması olmaz.
-// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdfOlcek: 20..130 (yüzde, yalnız çıktı; %100 = eski ölçeğin %25'i, PDF_TABAN), pdfYazi: 5..12 (rapor metninin puntosu, yalnız çıktı; varsayılan 11), tema: 'petrol' | ... }
+// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdfOlcek: 20..130 (yüzde, yalnız çıktı; %100 = eski ölçeğin %25'i, PDF_TABAN), pdfYazi: 5..12 (rapor metninin puntosu, yalnız çıktı; varsayılan 11), pdfFoto: 25..300 (yüzde; 100 = ~11 cm), tema: 'petrol' | ... }
 (function () {
   const ANAHTAR = 'tdAyar';
   const TEMALAR = {
@@ -10,7 +10,7 @@
     orman:    { ad: 'Orman yeşili & bal', brand: '#24543a' },
     bordo:    { ad: 'Bordo & hardal', brand: '#6b1f2a' }
   };
-  const VARSAYILAN = { olcek: 100, yazi: 15, pdfOlcek: 100, pdfYazi: 11, tema: 'petrol' };
+  const VARSAYILAN = { olcek: 100, yazi: 15, pdfOlcek: 100, pdfYazi: 11, pdfFoto: 100, tema: 'petrol' };
   const PDF_TABAN = 0.25;   // kullanıcı isteği (sw v32): eski PDF ölçeğinin %25'i yeni %100 (varsayılan)
   const PDF_YAZI_TABAN = 11;   // baskıda rapor metni 11pt
   const YAZI_TABAN = 15;   // style.css'te madde metni 15px; diğer yazılar aynı oranda değişir
@@ -22,6 +22,7 @@
     const yazi = Math.min(17, Math.max(6, Math.round(+a.yazi) || YAZI_TABAN));
     kok.style.setProperty('--yazi', yazi / YAZI_TABAN);
     kok.style.setProperty('--pdfyazi', Math.min(12, Math.max(5, Math.round(+a.pdfYazi) || PDF_YAZI_TABAN)) / PDF_YAZI_TABAN);
+    kok.style.setProperty('--pdffoto', Math.min(300, Math.max(25, +a.pdfFoto || 100)) / 100);
     kok.style.setProperty('--pdf', PDF_TABAN * Math.min(130, Math.max(20, +a.pdfOlcek || 100)) / 100);
     const tema = TEMALAR[a.tema] ? a.tema : 'petrol';
     if (tema === 'petrol') delete kok.dataset.tema; else kok.dataset.tema = tema;

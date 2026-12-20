@@ -200,7 +200,7 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
   .report h2{break-after:avoid}
   .report tr{break-inside:avoid}
   .gd-print{display:block!important}
-  .rphotos img{width:auto;max-width:100%;max-height:calc(110mm / var(--pdf,1));margin:0 auto}
+  .rphotos img{width:auto;max-width:100%;height:calc(110mm * var(--pdffoto,1) / var(--pdf,1));max-height:calc(250mm / var(--pdf,1));object-fit:contain;margin:0 auto}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 
@@ -378,7 +378,7 @@ html.kilitli body>*:not(.kilit){display:none!important}
 @media print{
   .rphotos{display:block!important}
   .rfoto{display:block;break-inside:avoid;page-break-inside:avoid;text-align:center;margin:0 0 8px;padding-top:2px}
-  .rfoto img,.rphotos .rfoto img{display:inline-block;vertical-align:top;width:auto;max-width:100%;max-height:calc(110mm / var(--pdf,1));margin:0;break-inside:avoid;page-break-inside:avoid}
+  .rfoto img,.rphotos .rfoto img{display:inline-block;vertical-align:top;width:auto;max-width:100%;height:calc(110mm * var(--pdffoto,1) / var(--pdf,1));max-height:calc(250mm / var(--pdf,1));object-fit:contain;margin:0;break-inside:avoid;page-break-inside:avoid}
 }
 
 /* Görünüm ayarları (sw v28): boyut çubuğu ve tema renkleri. Değerler ayar.js'de html'e yazılır. */
@@ -416,3 +416,6 @@ main:has(.git-btns){padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 /* Durum düğmeleri dar; büyük yazıda taşmasın diye en fazla varsayılan boyuta çıkar */
 .sbtn{font-size:calc(13px*min(var(--yazi,1),1))}
 /* PDF'te fotoğraflar PDF boyutu ayarından bağımsız, en fazla yaklaşık 11 cm yükseklikte basılır (sw v31) */
+/* Tutanak numaraları metnin içinde (sw v33): iPhone PDF'inde liste işaretleri kayboluyordu */
+.tutanak{list-style:none;padding-left:0}
+.tutanak .tt-no{font-weight:700;margin-right:4px}

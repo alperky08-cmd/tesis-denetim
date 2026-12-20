@@ -342,6 +342,16 @@ function viewAyarlar() {
       <div class="ay-deger" id="ayPdfDeger">${pdfEtiket(a.pdfOlcek)}</div>
     </div>
     <div class="card">
+      <h3 class="ay-b">PDF fotoğraf boyutu</h3>
+      <p class="small muted" style="margin:0 0 12px">Yalnız raporun çıktısındaki fotoğrafları büyütür ya da küçültür. %100'de bir fotoğraf en fazla yaklaşık 11 cm yüksekliğindedir.</p>
+      <div class="ay-olcek">
+        <span class="small muted">Küçük</span>
+        <input type="range" id="ayPdfFoto" min="25" max="300" step="25" value="${a.pdfFoto}" aria-label="PDF fotoğraf boyutu">
+        <span class="small muted">Büyük</span>
+      </div>
+      <div class="ay-deger" id="ayPdfFotoDeger">${fotoEtiket(a.pdfFoto)}</div>
+    </div>
+    <div class="card">
       <h3 class="ay-b">PDF rapor yazı boyutu</h3>
       <p class="small muted" style="margin:0 0 12px">Yalnız raporun çıktısındaki yazıları küçültür ya da büyütür; tablolar ve fotoğraflar yerinde kalır. Yukarıdaki PDF boyutuyla birlikte kullanılabilir.</p>
       <div class="ay-olcek">
@@ -365,6 +375,7 @@ function viewAyarlar() {
   ayarTemaCiz();
 }
 const pdfYaziEtiket = v => `${v} punto${+v === AYAR.PDF_YAZI_TABAN ? ' (varsayılan)' : ''}`;
+const fotoEtiket = v => `%${v} (yaklaşık ${String(Math.round(v * 1.1) / 10).replace('.', ',')} cm)${+v === 100 ? ' (varsayılan)' : ''}`;
 const pdfEtiket = v => `%${v}${+v === 100 ? ' (varsayılan)' : ''}`;
 const yaziEtiket = v => `${v} punto${+v === AYAR.YAZI_TABAN ? ' (varsayılan)' : ''}`;
 function ayarTemaCiz() {
@@ -1097,7 +1108,7 @@ function tutanakHTML() {
       ${kontrol ? '<span class="muted small">Notlarınızdan kurulan cümleler solda kehribar çizgiyle işaretli. Göz atın, gerekirse “Düzenle” ile değiştirin.</span>' : ''}
     </div>
     <ol class="tutanak">${ek.map(e => `<li class="tt-${e.tur}" data-tt="${e.key}">
-      <span class="tt-m">${esc(e.metin)}</span>${e.dayanak ? ` <span class="tt-d">(${esc(e.dayanak)})</span>` : ''}
+      <span class="tt-no">${e.n}.</span><span class="tt-m">${esc(e.metin)}</span>${e.dayanak ? ` <span class="tt-d">(${esc(e.dayanak)})</span>` : ''}
       <span class="tt-act noprint"><button type="button" class="tbtn" data-act="tt-ed">✎ Düzenle</button>${e.tur === 'elle' ? '<span class="muted small"> elle düzenlendi</span>' : ''}</span>
     </li>`).join('')}</ol>`;
 }
@@ -1733,6 +1744,7 @@ document.addEventListener('input', e => {
   if (t.matches('[data-eh-f]')) return ehAlan(t);
   if (t.id === 'q') { setQuery(t.value); return; }
   if (t.id === 'ayPdfYazi') { AYAR.set({ pdfYazi: +t.value }); $('#ayPdfYaziDeger').textContent = pdfYaziEtiket(t.value); return; }
+  if (t.id === 'ayPdfFoto') { AYAR.set({ pdfFoto: +t.value }); $('#ayPdfFotoDeger').textContent = fotoEtiket(t.value); return; }
   if (t.id === 'ayPdf') { AYAR.set({ pdfOlcek: +t.value }); $('#ayPdfDeger').textContent = pdfEtiket(t.value); return; }
   if (t.id === 'ayYazi') { AYAR.set({ yazi: +t.value }); $('#ayYaziDeger').textContent = yaziEtiket(t.value); return; }
   if (t.id === 'ayOlcek') { AYAR.set({ olcek: +t.value }); $('#ayOlcekDeger').textContent = '%' + t.value; return; }
