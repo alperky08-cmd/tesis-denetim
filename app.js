@@ -232,6 +232,7 @@ async function route() {
   document.title = SAYFA_BASLIK;
   const p = (location.hash.slice(1) || '/').split('/').filter(Boolean);
   window.scrollTo(0, 0);
+  if (p[0] === 'ayarlar') { cur = null; return viewAyarlar(); }
   if (p[0] === 'yeni') { cur = null; progs = await DB.all('programs'); return viewInfo(null, p[1]); }
   if (p[0] === 'eh') { cur = null; progs = await DB.all('programs'); return viewEksik(p[1]); }
   if (p[0] === 'ehd' && p[1]) { cur = null; progs = await DB.all('programs'); const h = await DB.get('inspections', p[1]); if (!h) { location.hash = '#/'; return; } return viewEksik(h.programId, h); }
@@ -305,10 +306,42 @@ function inspCard(i, showProg) {
 function highlightHome(text) { const q = query; query = homeQuery; const h = highlight(text || ''); query = q; return h; }
 const homeMatch = i => { const w = norm(homeQuery).split(/\s+/).filter(Boolean); const h = norm(`${i.tesis.ad} ${i.tesis.il} ${i.tesis.ilce}`); return w.every(x => h.includes(x)); };
 
+/* ---------- Ayarlar (ayar.js) ---------- */
+function viewAyarlar() {
+  setHeader('Ayarlar', '#/');
+  const a = AYAR.get();
+  $('#app').innerHTML = `<div class="ayarlar">
+    <div class="card">
+      <h3 class="ay-b">Görünüm boyutu</h3>
+      <p class="small muted" style="margin:0 0 12px">Yazılar, kartlar ve düğmeler birlikte küçülür. Çubuğu sağa çektikçe büyür; en sağ varsayılan boyuttur.</p>
+      <div class="ay-olcek">
+        <span class="small muted">Küçük</span>
+        <input type="range" id="ayOlcek" min="50" max="100" step="5" value="${a.olcek}" aria-label="Görünüm boyutu">
+        <span class="small muted">Varsayılan</span>
+      </div>
+      <div class="ay-deger" id="ayOlcekDeger">%${a.olcek}</div>
+      <div class="item ay-ornek"><div class="item-head"><span class="no">12.3</span><p>Örnek madde: Odalarda yeterli aydınlatma bulunur.</p></div></div>
+    </div>
+    <div class="card">
+      <h3 class="ay-b">Tema renkleri</h3>
+      <div class="ay-temalar" id="ayTemalar"></div>
+    </div>
+    <button type="button" class="btn block" data-ayar-sifirla>Varsayılan görünüme dön</button>
+    <p class="small muted" style="margin-top:10px">Ayarlar bu cihazda saklanır; raporun çıktısını (PDF) etkilemez.</p>
+  </div>`;
+  ayarTemaCiz();
+}
+function ayarTemaCiz() {
+  const box = $('#ayTemalar'); if (!box) return;
+  const sec = AYAR.get().tema;
+  box.innerHTML = Object.entries(AYAR.TEMALAR).map(([k, t]) => `<button type="button" class="ay-tema${k === sec ? ' on' : ''}" data-tema-sec="${k}" aria-pressed="${k === sec}">
+      <span class="ay-renk" data-tema-onizle="${k}"><i></i></span><span>${esc(t.ad)}${k === 'petrol' ? ' <span class="muted small">(varsayılan)</span>' : ''}</span></button>`).join('');
+}
+
 /* ---------- Ana sayfa ---------- */
 let homeInsps = [];
 async function viewHome() {
-  setHeader('Tesis Denetim', null);
+  setHeader('Tesis Denetim', null, '<a class="hbtn" href="#/ayarlar" aria-label="Ayarlar">⚙ Ayarlar</a>');
   [progs, homeInsps] = await Promise.all([DB.all('programs'), DB.all('inspections')]);
   $('#app').innerHTML = `
     <div class="search home-search"><input type="search" id="homeQ" placeholder="Tesis adıyla ara (tüm programlarda)" value="${esc(homeQuery)}" autocomplete="off" enterkeyhint="search"><button type="button" id="homeQClear" aria-label="Temizle" ${homeQuery ? '' : 'hidden'}>×</button></div>
@@ -359,8 +392,6 @@ async function viewProgram(pr) {
     <div class="prog-info small muted">${pr ? `Başlangıç: <b>${fmtDate(pr.baslangic)}</b> • ` : 'Bir programa bağlı olmayan denetimler. “Taşı” ile programa alabilirsiniz. • '}${list.length} denetim</div>
     <a class="btn primary block" href="#/yeni/${pr ? pr.id : ''}" style="margin-bottom:8px">+ Yeni denetim başlat</a>
     <a class="btn block eh-btn" href="#/eh/${pr ? pr.id : '-'}" style="margin-bottom:12px">📄 Eksik husus denetimi (Word'den yükle)</a>
-    ${list.length ? `<button type="button" class="btn block" data-toplu-yedek="${pr ? pr.id : '-'}" style="margin-bottom:12px">🗂 Toplu yedekle (${list.length} denetim, her biri ayrı dosya)</button>
-    <div class="card toplu-panel" id="topluPanel" hidden></div>` : ''}
     ${list.map(i => inspCard(i, false)).join('') || '<div class="empty">Bu programda henüz denetim yok.<br>“Yeni denetim başlat” ile tesis denetimi ekleyin.</div>'}
     ${pr || list.length ? `<button type="button" class="btn danger block" data-prog-del style="margin-top:20px">${pr ? 'Programı sil' : 'Klasörü sil'}</button>
     <div class="card delpanel" id="delPanel" hidden>
@@ -373,8 +404,6 @@ async function viewProgram(pr) {
       : `<button type="button" class="btn danger block" data-pdel="tasi" style="margin-top:8px">Programı sil</button>`}
       <button type="button" class="btn block" data-pdel-iptal style="margin-top:8px">Vazgeç</button>
     </div>` : ''}`;
-  if (toplu && toplu.progId !== (pr ? pr.id : '-')) toplu = null;   // başka programın yarım kalmış toplu yedeği bırakılır
-  topluCiz();
 }
 
 async function viewProgForm(pr, progsiz) {
@@ -1148,13 +1177,17 @@ function viewReport() {
 
     ${ilv.length ? `<h2>5. İlave hususlar</h2>${ilvTablo()}` : ''}
 
-    <h2>Genel değerlendirme ve sonuç</h2>
+    <h2 id="gdBaslik">Genel değerlendirme ve sonuç</h2>
     <div class="gd-edit noprint"><textarea id="genel" placeholder="Denetim sonucuna ilişkin genel değerlendirmenizi yazın…">${esc(cur.genel)}</textarea></div>
     <div class="gd-print" id="genelPrint" style="display:none">${esc(cur.genel) || '—'}</div>
 
     <div class="sign">
       <div>Denetim elemanı<span>İmza</span></div>
     </div>
+  </div>
+  <div class="git-btns noprint">
+    <button type="button" class="git-btn" data-git="bas" aria-label="Rapor başına çık">⬆</button>
+    <button type="button" class="git-btn sonuc" data-git="sonuc">⬇ Sonuç</button>
   </div>`;
 }
 
@@ -1413,64 +1446,7 @@ async function exportInspection(id) {
   finally { yedekSuruyor = false; }
 }
 
-/* Toplu yedekleme: programdaki her denetim için AYRI yedek dosyası kurulur ve hepsi tek paylaşımla verilir.
-   Dosyalar önce hazırlanır, sonra "Kaydet" düğmesine basılır (paylaşım menüsü yeni bir dokunuş ister).
-   Bellek dolmasın diye dosyalar en fazla TOPLU_SINIR boyutunda partilere ayrılır; çoğu programda tek parti olur. */
-const TOPLU_SINIR = 150 * 1024 * 1024;
-let toplu = null;   // { progId, ids, sira, adlar, parti: [File], partiNo, verilen }
-const boyutYaz = b => b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
-async function topluBaslat(progId) {
-  if (yedekSuruyor) return;
-  await saveNow();
-  const ids = (await DB.all('inspections')).filter(i => progId !== '-' ? i.programId === progId : !progOfInsp(i)).sort(inspSort).map(i => i.id);
-  if (!ids.length) { toast('Bu programda yedeklenecek denetim yok.'); return; }
-  toplu = { progId, ids, sira: 0, adlar: new Set(), parti: [], partiNo: 0, verilen: 0 };
-  await topluHazirla();
-}
-async function topluHazirla() {
-  const tp = toplu; if (!tp) return;
-  yedekSuruyor = true;
-  tp.parti = []; tp.partiNo++;
-  let boyut = 0;
-  try {
-    while (tp.sira < tp.ids.length && toplu === tp) {
-      topluCiz(`Hazırlanıyor… ${tp.sira + 1} / ${tp.ids.length}`);
-      const f = await yedekDosyasi(tp.ids[tp.sira], tp.adlar);
-      tp.parti.push(f); tp.sira++; boyut += f.size;
-      if (boyut >= TOPLU_SINIR) break;
-    }
-  } catch (e) { alert('Yedek hazırlanamadı: ' + (e?.message || 'bilinmeyen hata')); toplu = null; }
-  finally { yedekSuruyor = false; }
-  topluCiz();
-}
-function topluCiz(durum) {
-  const box = $('#topluPanel'); if (!box) return;
-  const tp = toplu;
-  if (!tp || tp.progId !== (location.hash.split('/')[2] || '')) { box.hidden = true; box.innerHTML = ''; return; }
-  box.hidden = false;
-  if (durum) { box.innerHTML = `<b>Toplu yedek</b><p class="small muted" style="margin:6px 0 0">${durum}</p>`; return; }
-  const n = tp.parti.length, ilk = tp.verilen + 1, son = tp.verilen + n, kalan = tp.ids.length - tp.sira;
-  const boyut = tp.parti.reduce((t, f) => t + f.size, 0);
-  const cokParti = tp.partiNo > 1 || kalan > 0;
-  box.innerHTML = `<b>Toplu yedek hazır</b>
-    <p class="small muted" style="margin:6px 0 8px">${cokParti ? `${ilk}–${son}. denetimler (toplam ${tp.ids.length}). ` : ''}${n} ayrı dosya, ${boyutYaz(boyut)}. iPhone'da açılan menüden “Dosyalar'a Kaydet”i seçin; hepsi tek seferde kaydedilir.</p>
-    <button type="button" class="btn primary block" data-toplu-ver>⬇ ${n} yedek dosyasını kaydet / paylaş</button>
-    <details style="margin-top:8px"><summary class="small">Dosyalar</summary><ol class="tp-liste small">${tp.parti.map(f => `<li>${esc(f.name)} <span class="muted">(${boyutYaz(f.size)})</span></li>`).join('')}</ol></details>
-    <button type="button" class="btn block" data-toplu-iptal style="margin-top:8px">Kapat</button>`;
-}
-async function topluVer(btn) {
-  const tp = toplu; if (!tp || !tp.parti.length || btn.disabled) return;
-  btn.disabled = true;
-  const sonuc = await dosyalariVer(tp.parti);
-  btn.disabled = false;
-  if (sonuc === 'iptal') return;
-  tp.verilen += tp.parti.length; tp.parti = [];
-  if (tp.sira < tp.ids.length) { toast(`${tp.verilen} dosya kaydedildi, sıradakiler hazırlanıyor…`); return topluHazirla(); }
-  toast(sonuc === 'indirildi' ? `${tp.ids.length} yedek dosyası indirildi.` : `${tp.ids.length} yedek dosyası verildi.`, 3500);
-  toplu = null; topluCiz();
-}
-
-// Birden çok yedek dosyası seçilebilir (toplu yedekten geri dönüş)
+// Birden çok yedek dosyası aynı anda seçilebilir
 async function importFiles(files) {
   let n = 0;
   for (const f of files) if (await importFile(f, files.length > 1)) n++;
@@ -1688,11 +1664,17 @@ document.addEventListener('click', async e => {
   if (t.closest('[data-pdel-iptal]')) { $('#delPanel').hidden = true; return; }
   const pdl = t.closest('[data-pdel]');
   if (pdl) return deleteFolder(pdl.dataset.pdel);
-  const ty = t.closest('[data-toplu-yedek]');
-  if (ty) { if (!toplu) topluBaslat(ty.dataset.topluYedek); else $('#topluPanel')?.scrollIntoView({ block: 'center' }); return; }
-  const tv = t.closest('[data-toplu-ver]');
-  if (tv) return topluVer(tv);
-  if (t.closest('[data-toplu-iptal]')) { toplu = null; topluCiz(); return; }
+  const git = t.closest('[data-git]');
+  if (git) {
+    // Uzun raporda (150 sayfaya kadar) kaydırma anında yapılır; yumuşak kaydırma telefonda yarıda kalabiliyor
+    const h = $('#gdBaslik');
+    if (git.dataset.git === 'bas' || !h) window.scrollTo(0, 0);
+    else window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY - $('.top').getBoundingClientRect().height - 10);
+    return;
+  }
+  const tm = t.closest('[data-tema-sec]');
+  if (tm) { AYAR.set({ tema: tm.dataset.temaSec }); ayarTemaCiz(); return; }
+  if (t.closest('[data-ayar-sifirla]')) { AYAR.sifirla(); viewAyarlar(); toast('Varsayılan görünüme dönüldü.'); return; }
   const ex = t.closest('[data-export]');
   if (ex) return exportInspection(ex.dataset.export);
   const del = t.closest('[data-delete]');
@@ -1714,6 +1696,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.matches('[data-eh-f]')) return ehAlan(t);
   if (t.id === 'q') { setQuery(t.value); return; }
+  if (t.id === 'ayOlcek') { AYAR.set({ olcek: +t.value }); $('#ayOlcekDeger').textContent = '%' + t.value; return; }
   if (t.id === 'homeQ') { homeQuery = t.value; $('#homeQClear').hidden = !t.value; renderHomeList(); return; }
   if (t.matches('[data-ilv-baslik], [data-ilv-note]')) {
     const f = findIlv(t.closest('.item').dataset.ilv); if (!f) return;
