@@ -32,6 +32,8 @@
     const vp = document.querySelector('meta[name="viewport"]');
     if (vp) vp.content = 'width=device-width, initial-scale=1, viewport-fit=cover' + (olcek < 100 || yazi < YAZI_TABAN ? ', maximum-scale=1' : '');
   }
+  // v36'da %25'e kadar inilebiliyordu; kayıtlı değer %50'nin altındaysa %50 olarak kaydedilir (çubuk ve etiket doğru görünsün)
+  try { const k = JSON.parse(localStorage.getItem(ANAHTAR)); if (k && +k.olcek < 50) { k.olcek = 50; localStorage.setItem(ANAHTAR, JSON.stringify(k)); } } catch (e) {}
   window.AYAR = {
     TEMALAR, VARSAYILAN, YAZI_TABAN, PDF_YAZI_TABAN,
     get: oku,
