@@ -1,5 +1,5 @@
 // Görünüm ayarları (boyut ve tema). Sayfa çizilmeden önce head'de uygulanır, böylece renk/boyut sıçraması olmaz.
-// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdf: 50..130 (yüzde, yalnız çıktı), tema: 'petrol' | ... }
+// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdf: 25..100 (yüzde, yalnız çıktı), tema: 'petrol' | ... }
 (function () {
   const ANAHTAR = 'tdAyar';
   const TEMALAR = {
@@ -19,7 +19,7 @@
     kok.style.setProperty('--olcek', olcek / 100);
     const yazi = Math.min(17, Math.max(6, Math.round(+a.yazi) || YAZI_TABAN));
     kok.style.setProperty('--yazi', yazi / YAZI_TABAN);
-    kok.style.setProperty('--pdf', Math.min(130, Math.max(50, +a.pdf || 100)) / 100);
+    kok.style.setProperty('--pdf', Math.min(100, Math.max(25, +a.pdf || 100)) / 100);
     const tema = TEMALAR[a.tema] ? a.tema : 'petrol';
     if (tema === 'petrol') delete kok.dataset.tema; else kok.dataset.tema = tema;
     const tc = document.querySelector('meta[name="theme-color"]');
