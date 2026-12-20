@@ -333,11 +333,11 @@ function viewAyarlar() {
     </div>
     <div class="card">
       <h3 class="ay-b">PDF rapor boyutu</h3>
-      <p class="small muted" style="margin:0 0 12px">Yalnız yazdırılan / PDF'e kaydedilen raporu etkiler: yazılar, tablolar ve fotoğraflar birlikte küçülür ya da büyür. Küçültünce rapor daha az sayfa tutar.</p>
+      <p class="small muted" style="margin:0 0 12px">Yalnız yazdırılan / PDF'e kaydedilen raporu etkiler: yazılar ve tablolar küçülür, rapor daha az sayfa tutar. Fotoğraflar her boyutta aynı büyüklükte basılır.</p>
       <div class="ay-olcek">
         <span class="small muted">Küçük</span>
-        <input type="range" id="ayPdf" min="50" max="130" step="5" value="${a.pdf}" aria-label="PDF rapor boyutu">
-        <span class="small muted">Büyük</span>
+        <input type="range" id="ayPdf" min="25" max="100" step="5" value="${a.pdf}" aria-label="PDF rapor boyutu">
+        <span class="small muted">Varsayılan</span>
       </div>
       <div class="ay-deger" id="ayPdfDeger">${pdfEtiket(a.pdf)}</div>
     </div>
@@ -1059,9 +1059,9 @@ function eksiklikler(insp) {
       let metin, tur = 'kalip';
       if (!not) metin = `${ilkBuyuk(kalip)} tespit edilmiştir${ek}.`;
       else {
-        // Not doluysa: notun tamamı + ". " + maddenin mevzuat metni. Cümleyi denetçi raporda düzenler.
+        // Not doluysa: notun tamamı + " / " + maddenin mevzuat metni. Cümleyi denetçi raporda düzenler.
         const mevzuat = String(i.text || '').trim().replace(/[.\s]+$/, '');
-        metin = `${ilkBuyuk(not.replace(/[.\s]+$/, ''))}. ${ilkBuyuk(mevzuat)}${ek}.`; tur = 'ham';
+        metin = `${ilkBuyuk(not.replace(/[.\s]+$/, ''))} / ${ilkBuyuk(mevzuat)}${ek}.`; tur = 'ham';
       }
       out.push({ key: i.id, oto: metin, tur, dayanak: dayanakOf(sec) });
     }
