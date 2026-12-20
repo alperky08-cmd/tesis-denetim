@@ -420,3 +420,11 @@ main:has(.git-btns){padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 .tutanak{list-style:none;padding-left:0}
 .tutanak .tt-no{font-weight:700;margin-right:4px}
 @media print{main{max-width:none}}
+/* Madde tablolarında sütunlar her tabloda aynı (sw v37) */
+.report table.all{table-layout:fixed}
+.all col.c-no{width:11%}
+.all col.c-dr{width:15%}
+.all td,.all th{overflow-wrap:anywhere;word-break:normal}
+.all td:first-child{width:auto;white-space:normal}
+.all td:nth-child(3){width:auto}
+@media print{.all col.c-no{width:6%}.all col.c-dr{width:10%}}

@@ -1143,9 +1143,11 @@ function viewReport() {
   /* Fotoğraflar tablo hücresinde değil, tablonun arasında ayrı blokta: yazdırırken tablo satırı bölünemediği için
      fotoğraf sayfa sonunda ikiye ayrılıyordu. Blok içindeki her fotoğraf sığmazsa bütün hâlinde alt sayfaya geçer. */
   const fotoTablo = (bas, satirlar) => {
-    let h = `<table class="all">${bas}`, acik = true;
+    // Tüm tablolarda aynı sütun genişlikleri (sabit düzen): Durum sütunu tablodan tabloya kaymasın
+    const cg = '<colgroup><col class="c-no"><col><col class="c-dr"></colgroup>';
+    let h = `<table class="all">${cg}${bas}`, acik = true;
     satirlar.forEach(([tr, id], k) => {
-      if (!acik) { h += '<table class="all devam">'; acik = true; }
+      if (!acik) { h += `<table class="all devam">${cg}`; acik = true; }
       h += tr;
       if ((curPhotos[id] || []).length) { h += `</table><div class="rph-out${k === satirlar.length - 1 ? ' son' : ''}">${photosHTML(id)}</div>`; acik = false; }
     });
