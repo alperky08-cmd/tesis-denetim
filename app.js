@@ -346,7 +346,7 @@ function viewAyarlar() {
       <p class="small muted" style="margin:0 0 12px">Yalnız raporun çıktısındaki fotoğrafları büyütür ya da küçültür. %100'de bir fotoğraf en fazla yaklaşık 11 cm yüksekliğindedir.</p>
       <div class="ay-olcek">
         <span class="small muted">Küçük</span>
-        <input type="range" id="ayPdfFoto" min="25" max="300" step="25" value="${a.pdfFoto}" aria-label="PDF fotoğraf boyutu">
+        <input type="range" id="ayPdfFoto" min="20" max="300" step="10" value="${a.pdfFoto}" aria-label="PDF fotoğraf boyutu">
         <span class="small muted">Büyük</span>
       </div>
       <div class="ay-deger" id="ayPdfFotoDeger">${fotoEtiket(a.pdfFoto)}</div>
