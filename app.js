@@ -336,10 +336,10 @@ function viewAyarlar() {
       <p class="small muted" style="margin:0 0 12px">Yalnız yazdırılan / PDF'e kaydedilen raporu etkiler: yazılar, tablolar ve boşluklar birlikte küçülür, rapor daha az sayfa tutar. Fotoğraflar her boyutta aynı büyüklükte basılır.</p>
       <div class="ay-olcek">
         <span class="small muted">Küçük</span>
-        <input type="range" id="ayPdf" min="25" max="100" step="5" value="${a.pdf}" aria-label="PDF rapor boyutu">
-        <span class="small muted">Varsayılan</span>
+        <input type="range" id="ayPdf" min="20" max="130" step="5" value="${a.pdfOlcek}" aria-label="PDF rapor boyutu">
+        <span class="small muted">Büyük</span>
       </div>
-      <div class="ay-deger" id="ayPdfDeger">${pdfEtiket(a.pdf)}</div>
+      <div class="ay-deger" id="ayPdfDeger">${pdfEtiket(a.pdfOlcek)}</div>
     </div>
     <div class="card">
       <h3 class="ay-b">PDF rapor yazı boyutu</h3>
@@ -1733,7 +1733,7 @@ document.addEventListener('input', e => {
   if (t.matches('[data-eh-f]')) return ehAlan(t);
   if (t.id === 'q') { setQuery(t.value); return; }
   if (t.id === 'ayPdfYazi') { AYAR.set({ pdfYazi: +t.value }); $('#ayPdfYaziDeger').textContent = pdfYaziEtiket(t.value); return; }
-  if (t.id === 'ayPdf') { AYAR.set({ pdf: +t.value }); $('#ayPdfDeger').textContent = pdfEtiket(t.value); return; }
+  if (t.id === 'ayPdf') { AYAR.set({ pdfOlcek: +t.value }); $('#ayPdfDeger').textContent = pdfEtiket(t.value); return; }
   if (t.id === 'ayYazi') { AYAR.set({ yazi: +t.value }); $('#ayYaziDeger').textContent = yaziEtiket(t.value); return; }
   if (t.id === 'ayOlcek') { AYAR.set({ olcek: +t.value }); $('#ayOlcekDeger').textContent = '%' + t.value; return; }
   if (t.id === 'homeQ') { homeQuery = t.value; $('#homeQClear').hidden = !t.value; renderHomeList(); return; }
