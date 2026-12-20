@@ -1,5 +1,5 @@
 // Görünüm ayarları (boyut ve tema). Sayfa çizilmeden önce head'de uygulanır, böylece renk/boyut sıçraması olmaz.
-// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdfOlcek: 20..130 (yüzde, yalnız çıktı; %100 = eski ölçeğin %25'i, PDF_TABAN), pdfYazi: 5..12 (rapor metninin puntosu, yalnız çıktı; varsayılan 11), pdfFoto: 20..300 (yüzde; 100 = ~11 cm), tema: 'petrol' | ... }
+// localStorage 'tdAyar' = { olcek: 25..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdfOlcek: 20..130 (yüzde, yalnız çıktı; %100 = eski ölçeğin %25'i, PDF_TABAN), pdfYazi: 5..12 (rapor metninin puntosu, yalnız çıktı; varsayılan 11), pdfFoto: 20..300 (yüzde; 100 = ~11 cm), tema: 'petrol' | ... }
 (function () {
   const ANAHTAR = 'tdAyar';
   const TEMALAR = {
@@ -17,7 +17,7 @@
   const oku = () => { try { return { ...VARSAYILAN, ...JSON.parse(localStorage.getItem(ANAHTAR)) }; } catch (e) { return { ...VARSAYILAN }; } };
   function uygula(a) {
     const kok = document.documentElement;
-    const olcek = Math.min(100, Math.max(50, +a.olcek || 100));
+    const olcek = Math.min(100, Math.max(25, +a.olcek || 100));
     kok.style.setProperty('--olcek', olcek / 100);
     const yazi = Math.min(17, Math.max(6, Math.round(+a.yazi) || YAZI_TABAN));
     kok.style.setProperty('--yazi', yazi / YAZI_TABAN);

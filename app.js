@@ -316,7 +316,7 @@ function viewAyarlar() {
       <p class="small muted" style="margin:0 0 12px">Yazılar, kartlar ve düğmeler birlikte küçülür. Çubuğu sağa çektikçe büyür; en sağ varsayılan boyuttur.</p>
       <div class="ay-olcek">
         <span class="small muted">Küçük</span>
-        <input type="range" id="ayOlcek" min="50" max="100" step="5" value="${a.olcek}" aria-label="Görünüm boyutu">
+        <input type="range" id="ayOlcek" min="25" max="100" step="5" value="${a.olcek}" aria-label="Görünüm boyutu">
         <span class="small muted">Varsayılan</span>
       </div>
       <div class="ay-deger" id="ayOlcekDeger">%${a.olcek}</div>
