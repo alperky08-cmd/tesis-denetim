@@ -336,7 +336,7 @@ function viewAyarlar() {
       <p class="small muted" style="margin:0 0 12px">Yalnız yazdırılan / PDF'e kaydedilen raporu etkiler: yazılar, tablolar ve fotoğraflar birlikte küçülür ya da büyür. Küçültünce rapor daha az sayfa tutar.</p>
       <div class="ay-olcek">
         <span class="small muted">Küçük</span>
-        <input type="range" id="ayPdf" min="70" max="130" step="5" value="${a.pdf}" aria-label="PDF rapor boyutu">
+        <input type="range" id="ayPdf" min="50" max="130" step="5" value="${a.pdf}" aria-label="PDF rapor boyutu">
         <span class="small muted">Büyük</span>
       </div>
       <div class="ay-deger" id="ayPdfDeger">${pdfEtiket(a.pdf)}</div>
