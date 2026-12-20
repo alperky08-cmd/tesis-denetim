@@ -1,5 +1,5 @@
 // Görünüm ayarları (boyut ve tema). Sayfa çizilmeden önce head'de uygulanır, böylece renk/boyut sıçraması olmaz.
-// localStorage 'tdAyar' = { olcek: 80..100 (yüzde), tema: 'petrol' | ... }
+// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), tema: 'petrol' | ... }
 (function () {
   const ANAHTAR = 'tdAyar';
   const TEMALAR = {
@@ -14,7 +14,7 @@
   const oku = () => { try { return { ...VARSAYILAN, ...JSON.parse(localStorage.getItem(ANAHTAR)) }; } catch (e) { return { ...VARSAYILAN }; } };
   function uygula(a) {
     const kok = document.documentElement;
-    const olcek = Math.min(100, Math.max(80, +a.olcek || 100));
+    const olcek = Math.min(100, Math.max(50, +a.olcek || 100));
     kok.style.setProperty('--olcek', olcek / 100);
     const tema = TEMALAR[a.tema] ? a.tema : 'petrol';
     if (tema === 'petrol') delete kok.dataset.tema; else kok.dataset.tema = tema;
