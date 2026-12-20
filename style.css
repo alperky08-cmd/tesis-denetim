@@ -196,11 +196,11 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
   body{background:#fff}
   .top,.noprint,.toast,.lightbox{display:none!important}
   main{max-width:none;padding:0}
-  .report{border:0;padding:0;font-size:11pt}
+  .report{border:0;padding:0;font-size:calc(11pt*var(--yazi,1))}
   .report h2{break-after:avoid}
   .report tr{break-inside:avoid}
   .gd-print{display:block!important}
-  .rphotos img{width:auto;max-width:100%;max-height:calc(175mm / var(--pdf,1));margin:0 auto}
+  .rphotos img{width:auto;max-width:100%;max-height:calc(110mm / var(--pdf,1));margin:0 auto}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 
@@ -378,7 +378,7 @@ html.kilitli body>*:not(.kilit){display:none!important}
 @media print{
   .rphotos{display:block!important}
   .rfoto{display:block;break-inside:avoid;page-break-inside:avoid;text-align:center;margin:0 0 8px;padding-top:2px}
-  .rfoto img,.rphotos .rfoto img{display:inline-block;vertical-align:top;width:auto;max-width:100%;max-height:calc(175mm / var(--pdf,1));margin:0;break-inside:avoid;page-break-inside:avoid}
+  .rfoto img,.rphotos .rfoto img{display:inline-block;vertical-align:top;width:auto;max-width:100%;max-height:calc(110mm / var(--pdf,1));margin:0;break-inside:avoid;page-break-inside:avoid}
 }
 
 /* Görünüm ayarları (sw v28): boyut çubuğu ve tema renkleri. Değerler ayar.js'de html'e yazılır. */
@@ -412,7 +412,7 @@ html[data-tema="bordo"]{--bg:#f3eeee;--ink:#2e1a1d;--muted:#755f62;--line:#e0d2d
 main:has(.git-btns){padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 /* Yazı boyutu çubuğu (sw v29): içerikteki yazılar --yazi ile ölçeklenir; üst paneldeki başlık ve düğmeler, kilit ekranı ve baskı sabit */
 .top-row,.kilit{--yazi:1}
-@media print{:root,html[style]{--yazi:1!important}}
+@media print{:root,html[style]{--yazi:var(--pdfyazi,1)!important}}   /* baskıda yazılar PDF yazı boyutu ayarından */
 /* Durum düğmeleri dar; büyük yazıda taşmasın diye en fazla varsayılan boyuta çıkar */
 .sbtn{font-size:calc(13px*min(var(--yazi,1),1))}
-/* PDF'te fotoğraflar PDF boyutu ayarından bağımsız, yaklaşık 17,5 cm yükseklikte basılır (sw v30) */
+/* PDF'te fotoğraflar PDF boyutu ayarından bağımsız, en fazla yaklaşık 11 cm yükseklikte basılır (sw v31) */

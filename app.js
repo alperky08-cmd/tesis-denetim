@@ -332,14 +332,24 @@ function viewAyarlar() {
       <div class="ay-deger" id="ayYaziDeger">${yaziEtiket(a.yazi)}</div>
     </div>
     <div class="card">
-      <h3 class="ay-b">PDF rapor boyutu</h3>
-      <p class="small muted" style="margin:0 0 12px">Yalnız yazdırılan / PDF'e kaydedilen raporu etkiler: yazılar ve tablolar küçülür, rapor daha az sayfa tutar. Fotoğraflar her boyutta aynı büyüklükte basılır.</p>
+      <h3 class="ay-b">PDF rapor görünüm boyutu</h3>
+      <p class="small muted" style="margin:0 0 12px">Yalnız yazdırılan / PDF'e kaydedilen raporu etkiler: yazılar, tablolar ve boşluklar birlikte küçülür, rapor daha az sayfa tutar. Fotoğraflar her boyutta aynı büyüklükte basılır.</p>
       <div class="ay-olcek">
         <span class="small muted">Küçük</span>
         <input type="range" id="ayPdf" min="25" max="100" step="5" value="${a.pdf}" aria-label="PDF rapor boyutu">
         <span class="small muted">Varsayılan</span>
       </div>
       <div class="ay-deger" id="ayPdfDeger">${pdfEtiket(a.pdf)}</div>
+    </div>
+    <div class="card">
+      <h3 class="ay-b">PDF rapor yazı boyutu</h3>
+      <p class="small muted" style="margin:0 0 12px">Yalnız raporun çıktısındaki yazıları küçültür ya da büyütür; tablolar ve fotoğraflar yerinde kalır. Yukarıdaki PDF boyutuyla birlikte kullanılabilir.</p>
+      <div class="ay-olcek">
+        <span class="ay-a" style="font-size:12px">A</span>
+        <input type="range" id="ayPdfYazi" min="5" max="12" step="1" value="${a.pdfYazi}" aria-label="PDF rapor yazı boyutu">
+        <span class="ay-a" style="font-size:20px">A</span>
+      </div>
+      <div class="ay-deger" id="ayPdfYaziDeger">${pdfYaziEtiket(a.pdfYazi)}</div>
     </div>
     <div class="card">
       <h3 class="ay-b">Önizleme</h3>
@@ -354,6 +364,7 @@ function viewAyarlar() {
   </div>`;
   ayarTemaCiz();
 }
+const pdfYaziEtiket = v => `${v} punto${+v === AYAR.PDF_YAZI_TABAN ? ' (varsayılan)' : ''}`;
 const pdfEtiket = v => `%${v}${+v === 100 ? ' (varsayılan)' : ''}`;
 const yaziEtiket = v => `${v} punto${+v === AYAR.YAZI_TABAN ? ' (varsayılan)' : ''}`;
 function ayarTemaCiz() {
@@ -1721,6 +1732,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.matches('[data-eh-f]')) return ehAlan(t);
   if (t.id === 'q') { setQuery(t.value); return; }
+  if (t.id === 'ayPdfYazi') { AYAR.set({ pdfYazi: +t.value }); $('#ayPdfYaziDeger').textContent = pdfYaziEtiket(t.value); return; }
   if (t.id === 'ayPdf') { AYAR.set({ pdf: +t.value }); $('#ayPdfDeger').textContent = pdfEtiket(t.value); return; }
   if (t.id === 'ayYazi') { AYAR.set({ yazi: +t.value }); $('#ayYaziDeger').textContent = yaziEtiket(t.value); return; }
   if (t.id === 'ayOlcek') { AYAR.set({ olcek: +t.value }); $('#ayOlcekDeger').textContent = '%' + t.value; return; }

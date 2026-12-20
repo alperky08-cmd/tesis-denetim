@@ -1,5 +1,5 @@
 // Görünüm ayarları (boyut ve tema). Sayfa çizilmeden önce head'de uygulanır, böylece renk/boyut sıçraması olmaz.
-// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdf: 25..100 (yüzde, yalnız çıktı), tema: 'petrol' | ... }
+// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdf: 25..100 (yüzde, yalnız çıktı), pdfYazi: 5..12 (rapor metninin puntosu, yalnız çıktı; varsayılan 11), tema: 'petrol' | ... }
 (function () {
   const ANAHTAR = 'tdAyar';
   const TEMALAR = {
@@ -10,7 +10,8 @@
     orman:    { ad: 'Orman yeşili & bal', brand: '#24543a' },
     bordo:    { ad: 'Bordo & hardal', brand: '#6b1f2a' }
   };
-  const VARSAYILAN = { olcek: 100, yazi: 15, pdf: 100, tema: 'petrol' };
+  const VARSAYILAN = { olcek: 100, yazi: 15, pdf: 100, pdfYazi: 11, tema: 'petrol' };
+  const PDF_YAZI_TABAN = 11;   // baskıda rapor metni 11pt
   const YAZI_TABAN = 15;   // style.css'te madde metni 15px; diğer yazılar aynı oranda değişir
   const oku = () => { try { return { ...VARSAYILAN, ...JSON.parse(localStorage.getItem(ANAHTAR)) }; } catch (e) { return { ...VARSAYILAN }; } };
   function uygula(a) {
@@ -19,6 +20,7 @@
     kok.style.setProperty('--olcek', olcek / 100);
     const yazi = Math.min(17, Math.max(6, Math.round(+a.yazi) || YAZI_TABAN));
     kok.style.setProperty('--yazi', yazi / YAZI_TABAN);
+    kok.style.setProperty('--pdfyazi', Math.min(12, Math.max(5, Math.round(+a.pdfYazi) || PDF_YAZI_TABAN)) / PDF_YAZI_TABAN);
     kok.style.setProperty('--pdf', Math.min(100, Math.max(25, +a.pdf || 100)) / 100);
     const tema = TEMALAR[a.tema] ? a.tema : 'petrol';
     if (tema === 'petrol') delete kok.dataset.tema; else kok.dataset.tema = tema;
@@ -29,7 +31,7 @@
     if (vp) vp.content = 'width=device-width, initial-scale=1, viewport-fit=cover' + (olcek < 100 || yazi < YAZI_TABAN ? ', maximum-scale=1' : '');
   }
   window.AYAR = {
-    TEMALAR, VARSAYILAN, YAZI_TABAN,
+    TEMALAR, VARSAYILAN, YAZI_TABAN, PDF_YAZI_TABAN,
     get: oku,
     set(degisen) { const a = { ...oku(), ...degisen }; try { localStorage.setItem(ANAHTAR, JSON.stringify(a)); } catch (e) {} uygula(a); return a; },
     sifirla() { try { localStorage.removeItem(ANAHTAR); } catch (e) {} uygula(VARSAYILAN); }
