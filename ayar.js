@@ -1,5 +1,5 @@
 // Görünüm ayarları (boyut ve tema). Sayfa çizilmeden önce head'de uygulanır, böylece renk/boyut sıçraması olmaz.
-// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), tema: 'petrol' | ... }
+// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), tema: 'petrol' | ... }
 (function () {
   const ANAHTAR = 'tdAyar';
   const TEMALAR = {
@@ -10,22 +10,25 @@
     orman:    { ad: 'Orman yeşili & bal', brand: '#24543a' },
     bordo:    { ad: 'Bordo & hardal', brand: '#6b1f2a' }
   };
-  const VARSAYILAN = { olcek: 100, tema: 'petrol' };
+  const VARSAYILAN = { olcek: 100, yazi: 15, tema: 'petrol' };
+  const YAZI_TABAN = 15;   // style.css'te madde metni 15px; diğer yazılar aynı oranda değişir
   const oku = () => { try { return { ...VARSAYILAN, ...JSON.parse(localStorage.getItem(ANAHTAR)) }; } catch (e) { return { ...VARSAYILAN }; } };
   function uygula(a) {
     const kok = document.documentElement;
     const olcek = Math.min(100, Math.max(50, +a.olcek || 100));
     kok.style.setProperty('--olcek', olcek / 100);
+    const yazi = Math.min(17, Math.max(6, Math.round(+a.yazi) || YAZI_TABAN));
+    kok.style.setProperty('--yazi', yazi / YAZI_TABAN);
     const tema = TEMALAR[a.tema] ? a.tema : 'petrol';
     if (tema === 'petrol') delete kok.dataset.tema; else kok.dataset.tema = tema;
     const tc = document.querySelector('meta[name="theme-color"]');
     if (tc) tc.content = TEMALAR[tema].brand;
     // Küçük boyutta iPhone, yazı alanına dokununca sayfayı kendiliğinden büyütmesin
     const vp = document.querySelector('meta[name="viewport"]');
-    if (vp) vp.content = 'width=device-width, initial-scale=1, viewport-fit=cover' + (olcek < 100 ? ', maximum-scale=1' : '');
+    if (vp) vp.content = 'width=device-width, initial-scale=1, viewport-fit=cover' + (olcek < 100 || yazi < YAZI_TABAN ? ', maximum-scale=1' : '');
   }
   window.AYAR = {
-    TEMALAR, VARSAYILAN,
+    TEMALAR, VARSAYILAN, YAZI_TABAN,
     get: oku,
     set(degisen) { const a = { ...oku(), ...degisen }; try { localStorage.setItem(ANAHTAR, JSON.stringify(a)); } catch (e) {} uygula(a); return a; },
     sifirla() { try { localStorage.removeItem(ANAHTAR); } catch (e) {} uygula(VARSAYILAN); }
