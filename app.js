@@ -834,6 +834,21 @@ function setFold(f, open) {
   $('.fold-h', f)?.setAttribute('aria-expanded', open);
 }
 
+// Açık olan sekmeye yeniden basılınca: açık başlık varsa hepsi kapanır, hiç yoksa hepsi açılır.
+// Filtre varken yalnız ekrandaki başlıklar açılıp kapanır; filtresiz görünümdeki açık/kapalı hâl değişmez.
+function sekmeKatla() {
+  const folds = $$('#app .fold').filter(f => !f.hidden);
+  if (!folds.length) return;
+  const open = folds.every(f => f.classList.contains('closed'));
+  for (const f of folds) {
+    setFold(f, open);
+    if (filter !== 'all') continue;
+    const k = secOpenKey(f.dataset.fold);
+    if (open) openSecs.add(k); else openSecs.delete(k);
+  }
+  window.scrollTo(0, 0);
+}
+
 // Büyüteçle arama kutusunu aç/kapat; kapatınca arama da temizlenir
 function toggleSearch(open = $('#searchBox').hidden) {
   searchOpen = open;
@@ -1618,6 +1633,7 @@ document.addEventListener('click', async e => {
   if (t.matches('.thumbs img, .rphotos img')) return openLightbox(t.dataset.pid);
   const tb = t.closest('[data-tab]');
   if (tb && cur) {
+    if (tb.dataset.tab === tab && tb.closest('.tab') && !aramaModu()) { sekmeKatla(); return; }
     tab = tb.dataset.tab; cur.aktifListe = tab; scheduleSave();
     renderTab(); window.scrollTo(0, 0);
     if (aramaModu()) $(`.ara-lh[data-ara-l="${tab}"]:not([hidden])`)?.scrollIntoView({ block: 'start' });
