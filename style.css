@@ -86,7 +86,6 @@ mark{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .fold-h .c{flex:none;font-size:calc(12px*var(--yazi,1));font-weight:600;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
 .fold-h::before{content:"";flex:none;width:8px;height:8px;margin:0 2px 0 4px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translate(-2px,-2px)}
 .fold.closed .fold-h::before{transform:rotate(-45deg)}
-.fold:not(.closed) .fold-h{background:color-mix(in srgb,var(--brand) 5%,#fff);border-bottom:1px solid var(--line)}
 .fold-body{padding:10px 8px 2px;background:#f7fafa}
 .fold.closed .fold-body{display:none}
 
@@ -428,13 +427,15 @@ main:has(.git-btns){padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 .all td:nth-child(3){width:auto}
 @media print{.all col.c-no{width:6%}.all col.c-dr{width:10%}}
 
-/* Açık madde başlığı dolu tema renginde (sw v40): renkler --brand / --accent'ten gelir, bütün temalarda geçerli.
-   Başlık, içindeki maddeler kaydırılırken üst panelin altında sabit kalır (--ust: üst panelin yüksekliği, app.js). */
+/* Madde başlıkları açıkken de kapalıyken de dolu tema renginde (sw v41): renkler --brand / --accent'ten gelir, bütün temalarda geçerli.
+   Rozet: bütün soruları cevaplanan başlıkta dolu vurgu rengi, eksiği olanda yalnız çerçeve.
+   Açık başlık, içindeki maddeler kaydırılırken üst panelin altında sabit kalır (--ust: üst panelin yüksekliği, app.js). */
 .fold{overflow:visible}
-.fold-h{border-radius:13px}
-.fold:not(.closed) .fold-h,.sec.tamam:not(.closed) .fold-h{background:var(--brand);color:#fff;border-bottom:0;border-left-color:var(--accent);border-radius:13px 13px 0 0;position:sticky;top:var(--ust,0px);z-index:5;box-shadow:0 -12px 0 var(--bg)}
-.fold:not(.closed) .fold-h::before{border-color:#fff}
-.fold:not(.closed) .fold-h .c,.sec.tamam:not(.closed) .fold-h .c{background:var(--accent);border-color:var(--accent);color:#1d1300}
+.fold .fold-h,.sec.tamam .fold-h{background:var(--brand);color:#fff;border-bottom:0;border-left-color:var(--accent);border-radius:13px}
+.fold .fold-h::before{border-color:#fff}
+.fold .fold-h .c{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.6);color:#fff}
+.sec.tamam .fold-h .c{background:var(--accent);border-color:var(--accent);color:#1d1300}
+.fold:not(.closed) .fold-h{border-radius:13px 13px 0 0;position:sticky;top:var(--ust,0px);z-index:5;box-shadow:0 -12px 0 var(--bg)}
 .fold-body{border-radius:0 0 13px 13px}
 
 /* Üst panel kaydırınca küçülür */
