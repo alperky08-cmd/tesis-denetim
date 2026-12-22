@@ -538,3 +538,5 @@ main:has(.bos-git:not([hidden])){padding-bottom:calc(84px + env(safe-area-inset-
 .tk-yap summary{cursor:pointer;color:var(--brand-t);font-weight:600;font-size:calc(14px*var(--yazi,1));padding:6px 2px}
 .tk-yap textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px;margin:4px 0 6px;font-size:calc(16px*var(--yazi,1))}
 .tk-alt{margin-top:18px}
+.tk-sira{display:flex;align-items:center;gap:8px;margin:0 2px 10px;font-weight:600}
+.tk-sira select{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:8px 10px;font-size:calc(15px*var(--yazi,1))}
