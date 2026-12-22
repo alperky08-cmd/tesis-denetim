@@ -237,10 +237,12 @@ let listeKonum = null;   // rapora ya da bilgilere gidilince listede kalınan ye
 async function route() {
   if (cur && $('#progBar')) listeKonum = { id: cur.id, tab, y: window.scrollY };
   await saveNow();
+  if (tmTaslak) { tmTaslak = null; AYAR.yenile(); }   // kaydedilmeyen tema önizlemesi kalkar
   document.title = SAYFA_BASLIK;
   const p = (location.hash.slice(1) || '/').split('/').filter(Boolean);
   window.scrollTo(0, 0);
   if (p[0] === 'ayarlar') { cur = null; return viewAyarlar(); }
+  if (p[0] === 'temalar') { cur = null; return p[1] ? viewTemaDuzenle(p[1]) : viewTemalar(); }
   if (p[0] === 'silinenler') { cur = null; return viewSilinenler(); }
   if (p[0] === 'yeni') { cur = null; progs = await DB.all('programs'); return viewInfo(null, p[1]); }
   if (p[0] === 'eh') { cur = null; progs = await DB.all('programs'); return viewEksik(p[1]); }
@@ -396,13 +398,14 @@ function viewAyarlar() {
       <div class="item ay-ornek"><div class="item-head"><span class="no">12.3</span><p>Örnek madde: Odalarda yeterli aydınlatma bulunur.</p></div></div>
     </div>
     <div class="card">
-      <h3 class="ay-b">Tema renkleri</h3>
-      <div class="ay-temalar" id="ayTemalar"></div>
+      <h3 class="ay-b">Temalar</h3>
+      <p class="small muted" style="margin:0 0 12px">Hazır temalardan seçin ya da kendi renklerinizle tema oluşturun.</p>
+      <a class="ay-tema" href="#/temalar">${temaRenk(seciliTema())}<span style="flex:1">${esc(seciliTema().ad)}<br><span class="muted small">Seçili tema</span></span><span class="prog-ok">›</span></a>
     </div>
     <button type="button" class="btn block" data-ayar-sifirla>Varsayılan görünüme dön</button>
     <p class="small muted" style="margin-top:10px">Ayarlar bu cihazda saklanır. Görünüm ve yazı boyutu PDF'i etkilemez; PDF için yukarıdaki ayrı ayar kullanılır.</p>
   </div>`;
-  ayarTemaCiz(); ayarUstCiz();
+  ayarUstCiz();
 }
 function ayarUstCiz() {
   const box = $('#ayUst'); if (!box) return;
@@ -414,12 +417,72 @@ const pdfYaziEtiket = v => `${v} punto${+v === AYAR.PDF_YAZI_TABAN ? ' (varsayı
 const fotoEtiket = v => `%${v} (yaklaşık ${String(Math.round(v * 1.1) / 10).replace('.', ',')} cm)${+v === 100 ? ' (varsayılan)' : ''}`;
 const pdfEtiket = v => `%${v}${+v === 100 ? ' (varsayılan)' : ''}`;
 const yaziEtiket = v => `${v} punto${+v === AYAR.YAZI_TABAN ? ' (varsayılan)' : ''}`;
-function ayarTemaCiz() {
-  const box = $('#ayTemalar'); if (!box) return;
-  const sec = AYAR.get().tema;
+
+/* ---------- Temalar (Ayarlar > Temalar) ----------
+   Hazır temalar ayar.js'te; kendi temaların tdAyar.ozelTema'da. Silinen hazır tema gizliTema'ya yazılır, geri getirilebilir. */
+const seciliTema = () => AYAR.temalar()[AYAR.get().tema] || AYAR.TEMALAR.petrol;
+function temaRenk(t) {
+  const o = t.ozel ? AYAR.turet(t) : t;
+  return `<span class="ay-renk" style="background:linear-gradient(90deg,${o.brand} 45%,${o.accent} 45% 72%,${o.zemin} 72%)"></span>`;
+}
+function viewTemalar() {
+  setHeader('Temalar', '#/ayarlar');
+  const a = AYAR.get(), hepsi = Object.entries(AYAR.temalar());
   let grup = '';
-  box.innerHTML = Object.entries(AYAR.TEMALAR).map(([k, t]) => `${t.grup !== grup ? `<div class="ay-grup">${esc(grup = t.grup)}</div>` : ''}<button type="button" class="ay-tema${k === sec ? ' on' : ''}" data-tema-sec="${k}" aria-pressed="${k === sec}">
-      <span class="ay-renk" style="background:linear-gradient(90deg,${t.brand} 45%,${t.accent} 45% 72%,${t.zemin} 72%)"></span><span>${esc(t.ad)}${t.aciklama ? `<br><span class="muted small">${esc(t.aciklama)}</span>` : ''}${k === 'petrol' ? ' <span class="muted small">(varsayılan)</span>' : ''}</span></button>`).join('');
+  $('#app').innerHTML = `<a class="btn primary block" href="#/temalar/yeni" style="margin-bottom:12px">+ Kendi temanı oluştur</a>
+    <div class="card ay-temalar">${hepsi.map(([k, t]) => `${t.grup !== grup ? `<div class="ay-grup">${esc(grup = t.grup)}</div>` : ''}<div class="tm-satir">
+      <button type="button" class="ay-tema${k === a.tema ? ' on' : ''}" data-tema-sec="${k}" aria-pressed="${k === a.tema}">${temaRenk(t)}<span>${esc(t.ad)}${k === 'petrol' ? ' <span class="muted small">(varsayılan)</span>' : ''}${t.aciklama ? `<br><span class="muted small">${esc(t.aciklama)}</span>` : ''}</span></button>
+      ${t.ozel ? `<a class="tm-b" href="#/temalar/${k}" aria-label="${esc(t.ad)} temasını düzenle" title="Düzenle">✎</a>` : ''}
+      ${hepsi.length > 1 ? `<button type="button" class="tm-b sil" data-tema-sil="${k}" aria-label="${esc(t.ad)} temasını sil" title="Sil">🗑</button>` : ''}
+    </div>`).join('')}</div>
+    ${a.gizliTema.length ? `<button type="button" class="btn block" data-tema-getir>Silinen hazır temaları geri getir (${a.gizliTema.length})</button>` : ''}`;
+}
+function temaSil(k) {
+  const a = AYAR.get(), hepsi = AYAR.temalar(), t = hepsi[k]; if (!t) return;
+  const kalan = Object.keys(hepsi).filter(x => x !== k); if (!kalan.length) return;
+  const eski = { tema: a.tema, ozelTema: a.ozelTema, gizliTema: a.gizliTema };
+  AYAR.set({
+    ...(t.ozel ? { ozelTema: a.ozelTema.filter(x => x.id !== k) } : { gizliTema: [...a.gizliTema, k] }),
+    ...(a.tema === k ? { tema: kalan.includes('petrol') ? 'petrol' : kalan[0] } : {})   // seçili tema silinirse
+  });
+  const y = window.scrollY; viewTemalar(); window.scrollTo(0, y);
+  toast(`“${t.ad}” silindi.`, 6000, ['Geri al', () => { AYAR.set(eski); if (location.hash === '#/temalar') viewTemalar(); }]);
+}
+let tmTaslak = null;   // düzenlenen tema { id, ad, brand, accent, zemin }
+function viewTemaDuzenle(id) {
+  const var_ = AYAR.get().ozelTema.find(t => t.id === id), s = seciliTema();
+  if (id !== 'yeni' && !var_) { location.hash = '#/temalar'; return; }
+  tmTaslak = var_ ? { ...var_ } : { id: 'o-' + uid(), ad: '', brand: s.brand, accent: s.accent, zemin: s.zemin };
+  setHeader(var_ ? 'Temayı düzenle' : 'Kendi temanı oluştur', '#/temalar');
+  const alan = (k, ad, acik) => `<label class="tm-renk"><input type="color" data-tm="${k}" value="${tmTaslak[k]}"><span><b>${ad}</b><span class="muted small">${acik}</span></span></label>`;
+  $('#app').innerHTML = `<form class="card form" id="temaForm" autocomplete="off">
+      <label for="tmAd" style="margin-top:0">Tema adı</label>
+      <input id="tmAd" name="ad" maxlength="30" placeholder="ör. Benim temam" value="${esc(tmTaslak.ad)}">
+      <label>Renkler <span class="muted small">(değiştirmek için renge dokunun)</span></label>
+      ${alan('brand', 'Ana renk', 'Üst panel, madde başlıkları, düğmeler')}
+      ${alan('accent', 'Vurgu rengi', 'Seçili filtre, ilerleme çubuğu, tamamlanan rozeti')}
+      ${alan('zemin', 'Arka fon', 'Koyu bir renk seçerseniz koyu tema olur')}
+      <div class="alert" id="tmNot" hidden>Yazılar okunsun diye seçtiğiniz renklerin tonu biraz ayarlandı.</div>
+      <button class="btn primary block" style="margin-top:16px">Kaydet ve kullan</button>
+    </form>
+    <h3 class="ay-b" style="margin:18px 2px 8px">Önizleme</h3>
+    <div class="ayarlar" inert>
+      <section class="fold closed tamam sec"><h2 class="fold-h"><span class="t">Madde 13 – Tamamlanan başlık</span><span class="c">✓ 10/10</span></h2></section>
+      <section class="fold"><h2 class="fold-h" style="position:static"><span class="t">Madde 14 – Açık başlık</span><span class="c">1/2</span></h2><div class="fold-body">
+        <article class="item st-saglar"><div class="item-head"><span class="no">14.1</span><p>Odalarda yeterli aydınlatma bulunur.</p></div><div class="seg">${ORDER.map(k => `<button type="button" class="sbtn s-${k}${k === 'saglar' ? ' on' : ''}">${STATUS[k].label}</button>`).join('')}</div></article>
+        <article class="item"><div class="item-head"><span class="no">14.2</span><p>Tesislerde devamlı sıcak su bulunur.</p></div><div class="seg">${ORDER.map(k => `<button type="button" class="sbtn s-${k}">${STATUS[k].label}</button>`).join('')}</div></article>
+      </div></section>
+    </div>`;
+  temaOnizle();
+}
+function temaOnizle() { AYAR.onizle(tmTaslak); $('#tmNot').hidden = !AYAR.turet(tmTaslak).duzeltildi; }
+function temaKaydet() {
+  const a = AYAR.get(), ozel = [...a.ozelTema], i = ozel.findIndex(t => t.id === tmTaslak.id);
+  tmTaslak.ad = $('#tmAd').value.trim() || `Temam ${i < 0 ? ozel.length + 1 : i + 1}`;
+  if (i < 0) ozel.push(tmTaslak); else ozel[i] = tmTaslak;
+  AYAR.set({ ozelTema: ozel, tema: tmTaslak.id });
+  toast(`“${tmTaslak.ad}” kaydedildi.`);
+  location.hash = '#/temalar';
 }
 
 /* ---------- Ana sayfa ---------- */
@@ -2020,7 +2083,10 @@ document.addEventListener('click', async e => {
   const us = t.closest('[data-ust-sec]');
   if (us) { AYAR.set({ ustPanel: us.dataset.ustSec }); ayarUstCiz(); return; }
   const tm = t.closest('[data-tema-sec]');
-  if (tm) { AYAR.set({ tema: tm.dataset.temaSec }); ayarTemaCiz(); return; }
+  if (tm) { AYAR.set({ tema: tm.dataset.temaSec }); const y = window.scrollY; viewTemalar(); window.scrollTo(0, y); return; }
+  const ts = t.closest('[data-tema-sil]');
+  if (ts) return temaSil(ts.dataset.temaSil);
+  if (t.closest('[data-tema-getir]')) { AYAR.set({ gizliTema: [] }); viewTemalar(); toast('Hazır temalar geri geldi.'); return; }
   if (t.closest('[data-ayar-sifirla]')) { AYAR.sifirla(); viewAyarlar(); toast('Varsayılan görünüme dönüldü.'); return; }
   const ex = t.closest('[data-export]');
   if (ex) return exportInspection(ex.dataset.export);
@@ -2043,6 +2109,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.matches('[data-eh-f]')) return ehAlan(t);
+  if (t.matches('[data-tm]')) { tmTaslak[t.dataset.tm] = t.value; temaOnizle(); return; }
   if (t.id === 'q') { setQuery(t.value); return; }
   if (t.id === 'ayPdfYazi') { AYAR.set({ pdfYazi: +t.value }); $('#ayPdfYaziDeger').textContent = pdfYaziEtiket(t.value); return; }
   if (t.id === 'ayPdfFoto') { AYAR.set({ pdfFoto: +t.value }); $('#ayPdfFotoDeger').textContent = fotoEtiket(t.value); return; }
@@ -2109,6 +2176,7 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('submit', e => {
   if (e.target.id === 'infoForm') { e.preventDefault(); submitInfo(e.target); }
+  if (e.target.id === 'temaForm') { e.preventDefault(); temaKaydet(); }
   if (e.target.id === 'progForm') { e.preventDefault(); submitProg(e.target); }
 });
 

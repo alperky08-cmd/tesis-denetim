@@ -396,17 +396,27 @@ html[data-tema="lavanta"]{--bg:#f3f1f8;--ink:#2d2940;--muted:#69647c;--line:#dcd
 html[data-tema="pus"]{--bg:#eef3f6;--ink:#22323d;--muted:#5a6c78;--line:#d2dde4;--brand:#4d7087;--brand2:#426277;--accent:#edd190}
 html[data-tema="gul"]{--bg:#f8f1ef;--ink:#3a282c;--muted:#76625f;--line:#e8d8d5;--brand:#93606a;--brand2:#82535d;--accent:#f4cfb6}
 /* Orta tonda beyaz yazı rahat okunsun diye başlık düğmeleri ve rozetler açılmaz, koyulaşır */
-html:is([data-tema="adacayi"],[data-tema="lavanta"],[data-tema="pus"],[data-tema="gul"]) :is(.hbtn:not(.act),.sec:not(.tamam) .fold-h .c,.ilv-sec .fold-h .c){background:rgba(0,0,0,.18)}
+html[data-orta] :is(.hbtn:not(.act),.sec:not(.tamam) .fold-h .c,.ilv-sec .fold-h .c){background:rgba(0,0,0,.18)}
 /* Ege avlusu: kireç beyazı duvar, kobalt kapı, begonvil */
 html[data-tema="ege"]{--bg:#f7f4ec;--ink:#1b2742;--muted:#626676;--line:#e2dccd;--brand:#234b8c;--brand2:#1a3a70;--accent:#f79abf}
 /* Kutup ışıkları: tek koyu tema. Rapor kâğıt gibi beyaz kalır (aşağıdaki .report). */
-html[data-tema="kutup"]{color-scheme:dark;--bg:#0f1424;--card:#1b2239;--ink:#e6eaf5;--muted:#a3aec8;--line:#343f60;--brand:#38418a;--brand2:#232a63;--accent:#7eecc0;
-  --brand-t:#b3bcff;--ok-t:#84dba0;--no-t:#ff9f99;--na-t:#b2bdd2;--ot-t:#f5bd74;--ok-bg:#17342d;--no-bg:#3d1f2a;--na-bg:#262f47;--ot-bg:#3a2c1e;
-  --soft:#222a44;--line2:#465277;--uyari:#f6cf98}
-html[data-tema="kutup"] .report{color-scheme:light;--card:#fff;--ink:#1c2233;--muted:#5b6478;--line:#d5dae2;--soft:initial;--line2:initial;--uyari:initial;
+html[data-tema="kutup"]{--bg:#0f1424;--card:#1b2239;--ink:#e6eaf5;--muted:#a3aec8;--line:#343f60;--brand:#38418a;--brand2:#232a63;--accent:#7eecc0;
+  --brand-t:#b3bcff;--soft:#222a44;--line2:#465277}
+/* Koyu zeminli temaların ortak yanı (Kutup ışıkları ve koyu arka fonlu kendi temaların) */
+html[data-koyu]{color-scheme:dark;--ok-t:#84dba0;--no-t:#ff9f99;--na-t:#b2bdd2;--ot-t:#f5bd74;--ok-bg:#17342d;--no-bg:#3d1f2a;--na-bg:#262f47;--ot-bg:#3a2c1e;
+  --uyari:#f6cf98}
+html[data-koyu] .report{color-scheme:light;--card:#fff;--ink:#1c2233;--muted:#5b6478;--line:#d5dae2;--soft:initial;--line2:initial;--uyari:initial;
   --brand-t:var(--brand);--ok-t:var(--ok);--no-t:var(--no);--na-t:var(--na);--ot-t:var(--ot);--ok-bg:#e7f4e8;--no-bg:#fde7e7;--na-bg:#eef1f4;--ot-bg:#fff1dd;color:var(--ink)}
-html[data-tema="kutup"] :is(.toast,.kmenu-l,.addmenu){border:1px solid var(--line2)}
-html[data-tema="kutup"] .git-btn:not(.sonuc,.bos-git){background:var(--card)}
+html[data-koyu] :is(.toast,.kmenu-l,.addmenu){border:1px solid var(--line2)}
+html[data-koyu] .git-btn:not(.sonuc,.bos-git){background:var(--card)}
+a.ay-tema{text-decoration:none}
+.tm-satir{display:flex;gap:6px}
+.tm-satir .ay-tema{flex:1;min-width:0}
+.tm-b{flex:none;display:flex;align-items:center;justify-content:center;width:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--brand-t);font-size:calc(18px*var(--yazi,1));text-decoration:none;cursor:pointer}
+.tm-b.sil{color:var(--no-t)}
+.form label.tm-renk{display:flex;align-items:center;gap:12px;margin:0 0 8px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-weight:400;cursor:pointer}
+.form .tm-renk input{flex:none;width:58px;height:44px;padding:3px;border-radius:10px;cursor:pointer}
+.tm-renk span span{display:block}
 .ay-grup{margin:14px 2px 2px;font-size:calc(13px*var(--yazi,1));font-weight:700;color:var(--muted)}
 .ay-grup:first-child{margin-top:0}
 .ayarlar .ay-b{margin:0 0 6px;font-size:calc(17px*var(--yazi,1));color:var(--brand-t)}
@@ -416,7 +426,7 @@ html[data-tema="kutup"] .git-btn:not(.sonuc,.bos-git){background:var(--card)}
 .ay-ornek{margin:0}
 .ay-temalar{display:grid;gap:8px}
 .ay-tema{display:flex;align-items:center;gap:12px;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 12px;cursor:pointer;font-size:calc(15px*var(--yazi,1));color:var(--ink)}
-.ay-tema.on{border:2px solid var(--brand);padding:9px 11px;font-weight:600}
+.ay-tema.on{border:2px solid var(--brand-t);padding:9px 11px;font-weight:600}
 .ay-renk{flex:none;width:64px;height:30px;border-radius:7px;border:1px solid var(--line);position:relative;overflow:hidden}
 /* Raporda başa çık / sonuca in */
 .git-btns{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));z-index:30;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
