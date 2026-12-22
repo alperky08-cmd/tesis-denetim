@@ -29,13 +29,14 @@ function toast(msg, ms = 2200, act) {
 const DB = (() => {
   let dbp;
   const open = () => dbp || (dbp = new Promise((res, rej) => {
-    // Sürüm 2: denetim programları (klasörler) deposu eklendi; eski kayıtlara dokunulmaz.
-    const r = indexedDB.open('tesis-denetim', 2);
+    // Sürüm 2: denetim programları (klasörler), sürüm 3: son silinenler (cop) deposu eklendi; eski kayıtlara dokunulmaz.
+    const r = indexedDB.open('tesis-denetim', 3);
     r.onupgradeneeded = () => {
       const d = r.result, has = n => d.objectStoreNames.contains(n);
       if (!has('inspections')) d.createObjectStore('inspections', { keyPath: 'id' });
       if (!has('photos')) d.createObjectStore('photos', { keyPath: 'id' }).createIndex('insp', 'inspId');
       if (!has('programs')) d.createObjectStore('programs', { keyPath: 'id' });
+      if (!has('cop')) d.createObjectStore('cop', { keyPath: 'id' }).createIndex('silindi', 'silindi');
     };
     r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };
     r.onerror = () => rej(r.error);
@@ -55,6 +56,8 @@ const DB = (() => {
     all: st => run(st, 'readonly', s => s.getAll()),
     put: (st, v) => run(st, 'readwrite', s => s.put(v)),
     del: (st, k) => run(st, 'readwrite', s => s.delete(k)),
+    say: st => run(st, 'readonly', s => s.count()),
+    copEski: sinir => run('cop', 'readonly', s => s.index('silindi').getAll(IDBKeyRange.upperBound(sinir))),
     photosOf: id => run('photos', 'readonly', s => s.index('insp').getAll(id)),
     photoIdsOf: id => run('photos', 'readonly', s => s.index('insp').getAllKeys(id))
   };
@@ -189,7 +192,8 @@ function findIlv(id) {
 const ilvMatches = x => { const w = queryWords(); if (!w.length) return true; const h = norm(`ilave ${x.baslik || ''} ${x.note || ''}`); return w.every(y => h.includes(y)); };
 const ilvPasses = x => (filter === 'all' || (filter === 'bos' ? !x.status : x.status === filter)) && ilvMatches(x);
 
-function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
+// degisti: denetimin içeriği en son ne zaman değişti (updated yalnız bakınca da yenilendiği için yedek hatırlatmasında kullanılmaz)
+function scheduleSave() { if (cur) cur.degisti = Date.now(); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
 async function saveNow() {
   clearTimeout(saveTimer);
   if (!cur) return;
@@ -217,6 +221,7 @@ async function loadPhotos(id) {
 }
 
 function setHeader(title, back, actions = '', sub = '') {
+  ustDar(false);
   $('#title').textContent = title;
   const b = $('#back');
   if (back) { b.hidden = false; b.href = back; } else b.hidden = true;
@@ -227,12 +232,16 @@ function setHeader(title, back, actions = '', sub = '') {
 /* ---------- Yönlendirme ---------- */
 window.addEventListener('hashchange', route);
 const SAYFA_BASLIK = document.title;
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+let listeKonum = null;   // rapora ya da bilgilere gidilince listede kalınan yer { id, tab, y }
 async function route() {
+  if (cur && $('#progBar')) listeKonum = { id: cur.id, tab, y: window.scrollY };
   await saveNow();
   document.title = SAYFA_BASLIK;
   const p = (location.hash.slice(1) || '/').split('/').filter(Boolean);
   window.scrollTo(0, 0);
   if (p[0] === 'ayarlar') { cur = null; return viewAyarlar(); }
+  if (p[0] === 'silinenler') { cur = null; return viewSilinenler(); }
   if (p[0] === 'yeni') { cur = null; progs = await DB.all('programs'); return viewInfo(null, p[1]); }
   if (p[0] === 'eh') { cur = null; progs = await DB.all('programs'); return viewEksik(p[1]); }
   if (p[0] === 'ehd' && p[1]) { cur = null; progs = await DB.all('programs'); const h = await DB.get('inspections', p[1]); if (!h) { location.hash = '#/'; return; } return viewEksik(h.programId, h); }
@@ -252,7 +261,9 @@ async function route() {
     cur = insp;
     if (p[2] === 'bilgi') return viewInfo(cur);
     if (p[2] === 'rapor') return viewReport();
-    return viewChecklist();
+    viewChecklist();
+    if (listeKonum?.id === cur.id && listeKonum.tab === tab) window.scrollTo(0, listeKonum.y);
+    return;
   }
   cur = null;
   return viewHome();
@@ -292,16 +303,30 @@ function inspCard(i, showProg) {
       <a class="btn sm primary" href="#/d/${i.id}">Devam et</a>
       <a class="btn sm" href="#/d/${i.id}/rapor">Rapor</a>
       <a class="btn sm" href="#/d/${i.id}/bilgi">Düzenle</a>
-      <button class="btn sm" data-export="${i.id}">Yedekle / Paylaş</button>
-      <button class="btn sm" data-move="${i.id}">Taşı</button>
-      <button class="btn sm danger" data-delete="${i.id}">Sil</button>
+      <div class="kmenu"><button type="button" class="btn sm kmenu-b" data-kmenu aria-expanded="false" aria-label="Diğer işlemler" title="Yedekle, taşı, sil">⋯</button>
+        <div class="kmenu-l" hidden>
+          <button type="button" data-export="${i.id}">Yedekle / Paylaş</button>
+          <button type="button" data-move="${i.id}">Taşı</button>
+          <button type="button" class="sil" data-delete="${i.id}">Sil</button>
+        </div></div>
     </div>
+    ${yedekNotu(i, s)}
     <div class="move" hidden>
       <label class="small muted">Taşınacak program</label>
       <div class="row"><select data-move-sel="${i.id}">${progOptions(i.programId && progOfInsp(i) ? i.programId : '')}</select>
       <button class="btn sm" data-move-cancel>Vazgeç</button></div>
     </div>
   </div>`;
+}
+/* Yedek hatırlatması: 7 günden eski denetim hiç yedeklenmediyse ya da son yedekten sonra değiştiyse kartta çıkar.
+   insp.yedek: son yedek zamanı; insp.yedekSus: hatırlatmanın × ile kapatıldığı zaman. */
+const GUN = 864e5, YEDEK_GUN = 7;
+function yedekNotu(i, s) {
+  if (!s.done && !ilvAll(i).length) return '';
+  const son = Math.max(i.yedek || 0, i.yedekSus || 0), degisti = i.degisti || i.created;
+  if (Date.now() - (son || i.created) < YEDEK_GUN * GUN || (son && degisti <= son)) return '';
+  const metin = i.yedek ? `Son yedek ${Math.floor((Date.now() - i.yedek) / GUN)} gün önce, sonra değişiklik yapıldı.` : 'Yedeği alınmamış görünüyor.';
+  return `<div class="yd-not"><span>${metin}</span><button type="button" class="tbtn" data-export="${i.id}">Yedekle</button><button type="button" class="yd-x" data-yd-sus="${i.id}" aria-label="Hatırlatmayı kapat" title="Hatırlatmayı kapat">×</button></div>`;
 }
 function highlightHome(text) { const q = query; query = homeQuery; const h = highlight(text || ''); query = q; return h; }
 const homeMatch = i => { const w = norm(homeQuery).split(/\s+/).filter(Boolean); const h = norm(`${i.tesis.ad} ${i.tesis.il} ${i.tesis.ilce}`); return w.every(x => h.includes(x)); };
@@ -320,6 +345,11 @@ function viewAyarlar() {
         <span class="small muted">Varsayılan</span>
       </div>
       <div class="ay-deger" id="ayOlcekDeger">%${a.olcek}</div>
+    </div>
+    <div class="card">
+      <h3 class="ay-b">Üst panel</h3>
+      <p class="small muted" style="margin:0 0 12px">Denetim ekranında aşağı kaydırınca filtreler ve sekmeler gizlenir, maddelere daha çok yer kalır. Yukarı kaydırınca geri gelir.</p>
+      <div class="ay-temalar" id="ayUst"></div>
     </div>
     <div class="card">
       <h3 class="ay-b">Yazı boyutu</h3>
@@ -372,7 +402,13 @@ function viewAyarlar() {
     <button type="button" class="btn block" data-ayar-sifirla>Varsayılan görünüme dön</button>
     <p class="small muted" style="margin-top:10px">Ayarlar bu cihazda saklanır. Görünüm ve yazı boyutu PDF'i etkilemez; PDF için yukarıdaki ayrı ayar kullanılır.</p>
   </div>`;
-  ayarTemaCiz();
+  ayarTemaCiz(); ayarUstCiz();
+}
+function ayarUstCiz() {
+  const box = $('#ayUst'); if (!box) return;
+  const sec = AYAR.get().ustPanel;
+  box.innerHTML = [['kucul', 'Kaydırınca küçülsün', ' <span class="muted small">(varsayılan)</span>'], ['sabit', 'Hep açık kalsın', '']]
+    .map(([k, l, e]) => `<button type="button" class="ay-tema${k === sec ? ' on' : ''}" data-ust-sec="${k}" aria-pressed="${k === sec}"><span>${l}${e}</span></button>`).join('');
 }
 const pdfYaziEtiket = v => `${v} punto${+v === AYAR.PDF_YAZI_TABAN ? ' (varsayılan)' : ''}`;
 const fotoEtiket = v => `%${v} (yaklaşık ${String(Math.round(v * 1.1) / 10).replace('.', ',')} cm)${+v === 100 ? ' (varsayılan)' : ''}`;
@@ -389,7 +425,8 @@ function ayarTemaCiz() {
 let homeInsps = [];
 async function viewHome() {
   setHeader('Tesis Denetim', null, '<a class="hbtn" href="#/ayarlar" aria-label="Ayarlar">⚙ Ayarlar</a>');
-  [progs, homeInsps] = await Promise.all([DB.all('programs'), DB.all('inspections')]);
+  let copN;
+  [progs, homeInsps, copN] = await Promise.all([DB.all('programs'), DB.all('inspections'), DB.say('cop')]);
   $('#app').innerHTML = `
     <div class="search home-search"><input type="search" id="homeQ" placeholder="Tesis adıyla ara (tüm programlarda)" value="${esc(homeQuery)}" autocomplete="off" enterkeyhint="search"><button type="button" id="homeQClear" aria-label="Temizle" ${homeQuery ? '' : 'hidden'}>×</button></div>
     <a class="btn primary block" href="#/p/yeni" style="margin:10px 0 12px">+ Yeni denetim programı oluştur</a>
@@ -399,6 +436,7 @@ async function viewHome() {
       Cihaz değiştirmeden önce ya da tarayıcı verilerini silmeden önce “Yedekle” ile dosya alın.
       <div class="row" style="margin-top:10px">
         <label class="btn sm">Yedekten geri yükle<input type="file" accept=".json,application/json" id="importFile" multiple hidden></label>
+        <a class="btn sm" href="#/silinenler">🗑 Son silinenler${copN ? ` (${copN})` : ''}</a>
       </div>
     </div>`;
   renderHomeList();
@@ -447,7 +485,8 @@ async function viewProgram(pr) {
         ${hedefSec ? `<label class="small">Denetimleri şuraya taşı</label>
         <div class="row"><select id="delHedef">${hedefSec}</select></div>
         <button type="button" class="btn primary block" data-pdel="tasi" style="margin-top:8px">Taşı ve ${pr ? 'programı sil' : 'klasörü kaldır'}</button>` : ''}
-        <button type="button" class="btn danger block" data-pdel="hepsi" style="margin-top:8px">${pr ? 'Programı ve ' : ''}${list.length} denetimi fotoğraflarıyla kalıcı olarak sil</button>`
+        <button type="button" class="btn danger block" data-pdel="hepsi" style="margin-top:8px">${pr ? 'Programı ve ' : ''}${list.length} denetimi fotoğraflarıyla sil</button>
+        <p class="small muted" style="margin:8px 0 0">Silinen denetimler 30 gün “Son silinenler”de kalır.</p>`
       : `<button type="button" class="btn danger block" data-pdel="tasi" style="margin-top:8px">Programı sil</button>`}
       <button type="button" class="btn block" data-pdel-iptal style="margin-top:8px">Vazgeç</button>
     </div>` : ''}`;
@@ -497,8 +536,8 @@ async function deleteFolder(mod) {
   const icinde = (await DB.all('inspections')).filter(i => pr ? i.programId === pr.id : !progOfInsp(i));
   const ad = pr ? `“${pr.ad}” programı` : '“Programsız denetimler” klasörü';
   if (mod === 'hepsi') {
-    if (!confirm(`${ad} ve içindeki ${icinde.length} denetim, tüm fotoğraflarıyla birlikte bu cihazdan KALICI olarak silinecek. Geri alınamaz.\n\nEmin misiniz?`)) return;
-    for (const i of icinde) { for (const p of await DB.photosOf(i.id)) await DB.del('photos', p.id); await DB.del('inspections', i.id); }
+    if (!confirm(`${ad} ve içindeki ${icinde.length} denetim, tüm fotoğraflarıyla birlikte silinecek.\n\nDenetimler 30 gün “Son silinenler”de kalır, oradan geri alabilirsiniz. Devam edilsin mi?`)) return;
+    for (const i of icinde) await copDenetim(i);
   } else {
     const h = $('#delHedef')?.value || '-';
     for (const i of icinde) { if (h === '-') delete i.programId; else i.programId = h; await DB.put('inspections', i); }
@@ -756,7 +795,8 @@ function renderTab() {
     listSections(cur, tab).map(secHTML).join('') + `
     ${ilvBlockHTML()}
     <div class="empty" id="noMatch" hidden></div>
-    <a class="btn primary block" href="#/d/${cur.id}/rapor" style="margin-top:8px">Raporu oluştur</a>`;
+    <a class="btn primary block" href="#/d/${cur.id}/rapor" style="margin-top:8px">Raporu oluştur</a>
+    <button type="button" class="git-btn bos-git" data-bos-git hidden></button>`;
   updateProgress();
   applyFilter();
 }
@@ -774,6 +814,7 @@ function updateProgress() {
     box.classList.toggle('tamam', tamam);
     $('.c', box).textContent = `${tamam ? '✓ ' : ''}${n}/${sec.items.length}`;
   }
+  const bg = $('.bos-git'); if (bg) { bg.hidden = !s.bos; bg.textContent = `⬇ Sonraki boş (${s.bos})`; }
   updateTabCounts();
 }
 
@@ -832,6 +873,53 @@ function applyFilter() {
 function setFold(f, open) {
   f.classList.toggle('closed', !open);
   $('.fold-h', f)?.setAttribute('aria-expanded', open);
+}
+
+/* Üst panel: aşağı kaydırınca küçülür (başlık satırı ve ilerleme çubuğu kalır), yukarı kaydırınca açılır.
+   Küçülen kadar alt boşluk verilir; böylece sayfa zıplamaz. Ayarlar > Üst panel ile kapatılabilir. */
+let ustY = 0, ustBirikim = 0, ustKilit = 0;
+function ustDar(dar) {
+  const u = $('.top'); if (u.classList.contains('dar') === dar) return;
+  const h0 = u.offsetHeight;
+  u.classList.toggle('dar', dar);
+  u.style.marginBottom = dar ? `${h0 - u.offsetHeight}px` : '';
+  ustOlc();
+}
+const ustOlc = () => document.documentElement.style.setProperty('--ust', `${$('.top').offsetHeight - 1}px`);   // sabit madde başlığının yeri
+const ustAlt = () => $('.top').getBoundingClientRect().bottom;
+const ustKuculur = () => AYAR.get().ustPanel !== 'sabit' && !!$('#progBar');
+function kaydir(y) { ustKilit = Date.now() + 250; window.scrollTo(0, y); }   // program kaydırınca panel yön değiştirmesin
+new ResizeObserver(ustOlc).observe($('.top'));
+window.addEventListener('scroll', () => {
+  const y = window.scrollY, d = y - ustY; ustY = y;
+  if (y < 160) { ustBirikim = 0; if ($('.top.dar')) ustDar(false); return; }
+  if (Date.now() < ustKilit || y + innerHeight > document.documentElement.scrollHeight - 4) { ustBirikim = 0; return; }   // sayfa sonundaki esneme yok sayılır
+  ustBirikim = d * ustBirikim < 0 ? d : ustBirikim + d;
+  if (ustBirikim > 24 && !$('.top.dar') && $('#addMenu')?.hidden && ustKuculur()) ustDar(true);
+  else if (ustBirikim < -40) ustDar(false);
+}, { passive: true });
+let ustEn = innerWidth;
+window.addEventListener('resize', () => { if (innerWidth !== ustEn) { ustEn = innerWidth; ustDar(false); } });   // yalnız ekran döndürülünce; Safari adres çubuğu da resize üretir
+
+// Ekrandaki yerden sonraki ilk cevaplanmamış maddeye gider; sekmede kalmadıysa başa, sonra diğer sekmelere bakar
+function sonrakiBos() {
+  const bos = l => needsLevel(cur, l) ? [] : listSections(cur, l).flatMap(s => s.items).filter(i => !cur.answers[i.id]?.status);
+  if (filter !== 'all' && filter !== 'bos') { filter = 'all'; applyFilter(); }
+  const lists = inspLists(cur), sira = [...lists.slice(lists.indexOf(tab)), ...lists.slice(0, lists.indexOf(tab))];
+  const hedefL = sira.find(l => bos(l).length); if (!hedefL) return;
+  let hedef;
+  if (hedefL === tab) {
+    // Kapalı başlığın içindeki madde için başlığın yerine bakılır
+    const sinir = ustAlt(), yer = i => { const el = $(`.item[data-id="${i.id}"]`), f = el.closest('.fold'); return f.classList.contains('closed') ? f.getBoundingClientRect().top : el.getBoundingClientRect().top - $('.fold-h', f).offsetHeight - 16; };
+    hedef = bos(tab).find(i => yer(i) > sinir);
+  } else { tab = hedefL; cur.aktifListe = tab; scheduleSave(); renderTab(); }
+  hedef ||= bos(tab)[0];
+  const el = $(`.item[data-id="${hedef.id}"]`), f = el.closest('.fold');
+  openSecs.add(secOpenKey(f.dataset.fold)); setFold(f, true);
+  if (ustKuculur() && el.getBoundingClientRect().top + window.scrollY > 600) ustDar(true); else ustDar(false);
+  kaydir(el.getBoundingClientRect().top + window.scrollY - ustAlt() - $('.fold-h', f).getBoundingClientRect().height - 10);
+  for (const x of $$('.parla')) x.classList.remove('parla');
+  void el.offsetWidth; el.classList.add('parla');
 }
 
 // Açık olan sekmeye yeniden basılınca: açık başlık varsa hepsi kapanır, hiç yoksa hepsi açılır.
@@ -971,19 +1059,101 @@ function otoDamga(p) {
 // ek: kayda eklenecek alanlar (ör. stampElle). stamp yalnız damgaDegisir(p) ise değişir.
 async function fotoYaziYaz(p, bilgi, stamp = p.stamp, ek = {}) {
   if (!damgaDegisir(p)) stamp = p.stamp;
-  const img = await resimYukle(p.data);
+  const img = await resimYukle(p.ham || p.data);   // üstüne çizim yapılan fotoğrafta çizimsiz hâlinden başlanır
   const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
   const g = c.getContext('2d'); g.drawImage(img, 0, 0);
   let { alt, altY } = p;
   if (alt) g.drawImage(await resimYukle(alt), 0, altY);
   else ({ alt, altY } = seritAl(c));   // eski fotoğraf: mevcut hâli (eski damgasıyla) temel alınır
+  const cizim = ek.cizim || p.cizim || [];
+  cizimCiz(g, c.width, c.height, cizim);
   damgaCiz(g, c.width, c.height, stamp || '', bilgi);
   const yeni = { ...p, ...ek, data: jpegKaydet(c), alt, altY, bilgi: bilgi || undefined, ...(typeof stamp === 'string' ? { stamp } : {}) };
   if (yeni.stampElle === false) delete yeni.stampElle;
+  if (cizim.length) yeni.ham = p.ham || p.data; else { delete yeni.ham; delete yeni.cizim; }
   await DB.put('photos', yeni);
   const arr = curPhotos[p.itemId] || [], k = arr.findIndex(x => x.id === p.id);
   if (k >= 0) arr[k] = yeni;
   return yeni;
+}
+
+/* Fotoğrafa daire / ok çizme: p.cizim = [{ t: 'daire'|'ok', r: renk, x1, y1, x2, y2 }] (0-1 arası, resme göre oran).
+   Çizimsiz hâli p.ham'da kalır; çizim sonradan geri alınabilir ya da tümü silinebilir. */
+const CIZIM_RENK = { kirmizi: '#e53935', sari: '#ffd600' };
+function cizimCiz(g, w, h, sekiller) {
+  const k = Math.max(3, Math.max(w, h) / 160);
+  g.save(); g.lineCap = g.lineJoin = 'round';
+  for (const s of sekiller) {
+    const x1 = s.x1 * w, y1 = s.y1 * h, x2 = s.x2 * w, y2 = s.y2 * h;
+    g.beginPath();
+    if (s.t === 'daire') g.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, 2 * Math.PI);
+    else {
+      const a = Math.atan2(y2 - y1, x2 - x1), u = Math.min(k * 6, Math.hypot(x2 - x1, y2 - y1) * 0.5);
+      g.moveTo(x1, y1); g.lineTo(x2, y2);
+      for (const d of [0.5, -0.5]) { g.moveTo(x2, y2); g.lineTo(x2 - u * Math.cos(a + d), y2 - u * Math.sin(a + d)); }
+    }
+    // Koyu ince kenar: açık zeminde de görünsün
+    g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = k * 1.5; g.stroke();
+    g.strokeStyle = CIZIM_RENK[s.r] || CIZIM_RENK.kirmizi; g.lineWidth = k; g.stroke();
+  }
+  g.restore();
+}
+let cz = null;   // çizim ekranının durumu { img, sekiller, arac, renk, yeni }
+async function cizimAc() {
+  const p = lbPhoto, img = await resimYukle(p.ham || p.data), c = $('#lb-tuval');
+  if (lbPhoto !== p) return;
+  const r = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+  c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r);
+  cz = { img, sekiller: (p.cizim || []).map(s => ({ ...s })), arac: cz?.arac || 'daire', renk: cz?.renk || 'kirmizi', yeni: null };
+  $('#lightbox').classList.add('ciziyor');
+  cizimTazele();
+}
+function cizimKapat() { $('#lightbox').classList.remove('ciziyor'); if (cz) cz.img = null; $('#lb-tuval').width = 1; }
+function cizimTazele() {
+  const c = $('#lb-tuval'), g = c.getContext('2d');
+  g.drawImage(cz.img, 0, 0, c.width, c.height);
+  cizimCiz(g, c.width, c.height, cz.yeni ? [...cz.sekiller, cz.yeni] : cz.sekiller);
+  for (const b of $$('[data-cz-arac]')) b.setAttribute('aria-pressed', b.dataset.czArac === cz.arac);
+  for (const b of $$('[data-cz-renk]')) b.setAttribute('aria-pressed', b.dataset.czRenk === cz.renk);
+  $('[data-cz="geri"]').disabled = !cz.sekiller.length;
+}
+function cizimKonum(e) { const k = $('#lb-tuval').getBoundingClientRect(), o = v => Math.min(1, Math.max(0, v)); return [o((e.clientX - k.left) / k.width), o((e.clientY - k.top) / k.height)]; }
+{
+  const c = $('#lb-tuval');
+  c.addEventListener('pointerdown', e => {
+    if (!cz?.img || cz.yeni) return;
+    e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch {}
+    const [x, y] = cizimKonum(e);
+    cz.yeni = { t: cz.arac, r: cz.renk, x1: x, y1: y, x2: x, y2: y }; cz.pid = e.pointerId;
+  });
+  c.addEventListener('pointermove', e => { if (!cz?.yeni || e.pointerId !== cz.pid) return; [cz.yeni.x2, cz.yeni.y2] = cizimKonum(e); cizimTazele(); });
+  const bitir = e => {
+    if (!cz?.yeni || e.pointerId !== cz.pid) return;
+    const s = cz.yeni; cz.yeni = null;
+    // Yanlışlıkla dokunma çizim sayılmaz
+    if (e.type === 'pointerup' && Math.hypot((s.x2 - s.x1) * c.width, (s.y2 - s.y1) * c.height) > Math.max(c.width, c.height) * 0.025) cz.sekiller.push(s);
+    cizimTazele();
+  };
+  c.addEventListener('pointerup', bitir); c.addEventListener('pointercancel', bitir);
+}
+async function cizimTikla(b) {
+  if (b.dataset.czArac) { cz.arac = b.dataset.czArac; return cizimTazele(); }
+  if (b.dataset.czRenk) { cz.renk = b.dataset.czRenk; return cizimTazele(); }
+  if (b.dataset.cz === 'geri') { cz.sekiller.pop(); return cizimTazele(); }
+  if (b.dataset.cz === 'iptal') return cizimKapat();
+  if (b.dataset.cz === 'kaydet') {
+    const p = lbPhoto, yeniC = cz.sekiller;
+    if (JSON.stringify(yeniC) === JSON.stringify(p.cizim || [])) return cizimKapat();
+    b.disabled = true;
+    try {
+      const y = await fotoYaziYaz(p, p.bilgi || '', p.stamp, { cizim: yeniC });
+      lbPhoto = { ...y }; $('#lightbox img').src = y.data;
+      cur.degisti = Date.now(); fotoYenile(y.itemId);
+      toast('Fotoğraf güncellendi.');
+      cizimKapat();
+    } catch (e) { toast('Çizim kaydedilemedi: ' + (e?.message || 'bilinmeyen hata')); }
+    b.disabled = false;
+  }
 }
 
 // İlave husus başlığı değişince o maddedeki fotoğrafların damgasındaki başlık da güncellenir.
@@ -1019,6 +1189,7 @@ async function addPhotos(itemId, files) {
       (curPhotos[itemId] ||= []).push(p);
     } catch (e) { toast('Fotoğraf eklenemedi: ' + (e?.message || 'bilinmeyen hata')); }
   }
+  cur.degisti = Date.now();
   await saveNow();
   if (ilv) rerenderIlv(itemId); else rerenderItem(itemId);
 }
@@ -1029,7 +1200,7 @@ function openLightbox(pid) {
     const p = arr.find(x => x.id === pid);
     if (p) {
       lbPhoto = { ...p, itemId }; $('#lightbox img').src = p.data;
-      lbBilgiModu(false); $('#lightbox').hidden = false; return;
+      cizimKapat(); lbBilgiModu(false); $('#lightbox').hidden = false; return;
     }
   }
 }
@@ -1194,11 +1365,12 @@ function viewReport() {
   const listStats = l => { const c = { saglar: 0, saglamaz: 0, aranmaz: 0, diger: 0, bos: 0, total: 0 };
     for (const i of listSections(cur, l).flatMap(x => x.items)) { c.total++; const st = ans(i.id).status; st ? c[st]++ : c.bos++; } return c; };
   setHeader('Denetim raporu', `#/d/${cur.id}`);
-  // PDF kaydederken önerilen dosya adı sayfa başlığından gelir: tesis adı + tarih
+  // PDF kaydederken önerilen dosya adı (ve Word dosyasının adı) sayfa başlığından gelir: tesis adı + tarih
   document.title = `${(t.ad || 'Tesis').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - Denetim raporu${cur.tarih ? ' ' + fmtDate(cur.tarih) : ''}`;
   $('#app').innerHTML = `
   <div class="rep-actions noprint">
     <button class="btn primary" data-act="print">Yazdır / PDF kaydet</button>
+    <button type="button" class="btn" data-act="word">Word olarak al</button>
     <button class="btn" data-export="${cur.id}">Yedekle / Paylaş</button>
     <a class="btn" href="#/d/${cur.id}">Listeye dön</a>
   </div>
@@ -1253,6 +1425,22 @@ function viewReport() {
     <button type="button" class="git-btn" data-git="bas" aria-label="Rapor başına çık">⬆</button>
     <button type="button" class="git-btn sonuc" data-git="sonuc">⬇ Sonuç</button>
   </div>`;
+}
+
+// Rapor sayfasını Word dosyasına çevirir (word.js)
+let wordSuruyor = false;
+async function raporWord() {
+  if (wordSuruyor) return;
+  wordSuruyor = true;
+  try {
+    await saveNow(); tutanakYenile();
+    const n = $$('.report .rfoto img').length;
+    toast('Word dosyası hazırlanıyor…', 60000);
+    const file = await WORD.olustur($('.report'), { ad: document.title + '.docx', fotoOran: Math.min(300, Math.max(20, +AYAR.get().pdfFoto || 100)) / 100, ilerleme: k => { $('#toast').textContent = `Word dosyası hazırlanıyor… ${k} / ${n} fotoğraf`; } });
+    $('#toast').hidden = true;
+    await dosyalariVer([file], sonuc => { if (sonuc === 'indirildi') toast('Word dosyası indirildi.'); });
+  } catch (e) { $('#toast').hidden = true; alert('Word dosyası hazırlanamadı: ' + (e?.message || 'bilinmeyen hata')); }
+  finally { wordSuruyor = false; }
 }
 
 /* ---------- Eksik husus denetimi: Word'den yükleme ----------
@@ -1452,7 +1640,7 @@ document.addEventListener('drop', e => {
 // Bir eksik husus raporunu (sekmesini) işaretleme, not ve fotoğraflarıyla denetimden çıkarır
 async function ehKaldir(l) {
   const e = ehOf(cur, l);
-  if (!confirm(`“${ehRef(e)}” sekmesi bu denetimden çıkarılsın mı?\n\nBu sekmedeki işaretlemeler, notlar ve fotoğraflar silinir.`)) return;
+  if (!confirm(`“${ehRef(e)}” sekmesi bu denetimden çıkarılsın mı?\n\nBu sekmedeki işaretlemeler, notlar ve fotoğraflar kalıcı olarak silinir.`)) return;
   const ids = rawListSections(cur, l).flatMap(s => s.items.map(i => i.id));
   for (const id of ids) { delete cur.answers[id]; for (const p of curPhotos[id] || []) await DB.del('photos', p.id); delete curPhotos[id]; }
   for (const x of ilvOf(cur, l)) for (const p of curPhotos[x.id] || []) await DB.del('photos', p.id);
@@ -1483,11 +1671,15 @@ async function yedekDosyasi(id, adlar) {
   return new File([blob, ']}'], name, { type: 'application/json' });
 }
 // Dosyaları paylaşım menüsüyle (iPhone: "Dosyalar'a Kaydet") verir; olmazsa ayrı ayrı indirir.
-// Dönüş: 'paylasildi' | 'iptal' | 'indirildi'
-async function dosyalariVer(files) {
+// bitti('paylasildi' | 'iptal' | 'indirildi'). Hazırlık uzun sürünce iPhone paylaşım menüsünü kendiliğinden açtırmaz;
+// o zaman "Kaydet" düğmeli bildirim çıkar, menü düğmeyle açılır.
+async function dosyalariVer(files, bitti = () => {}) {
   if (navigator.canShare && navigator.canShare({ files })) {
-    try { await navigator.share({ files, ...(files.length === 1 ? { title: files[0].name } : {}) }); return 'paylasildi'; }
-    catch (e) { if (e.name === 'AbortError') return 'iptal'; }
+    try { await navigator.share({ files, ...(files.length === 1 ? { title: files[0].name } : {}) }); return bitti('paylasildi'); }
+    catch (e) {
+      if (e.name === 'AbortError') return bitti('iptal');
+      if (e.name === 'NotAllowedError') return toast('Dosya hazır.', 120000, ['Kaydet', () => dosyalariVer(files, bitti)]);
+    }
   }
   for (let i = 0; i < files.length; i++) {
     if (i) await new Promise(r => setTimeout(r, 700));   // tarayıcı art arda indirmeleri engellemesin
@@ -1496,16 +1688,24 @@ async function dosyalariVer(files) {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
-  return 'indirildi';
+  return bitti('indirildi');
 }
+function kartNotuKaldir(id) { $(`.insp[data-insp="${id}"] .yd-not`)?.remove(); }
 async function exportInspection(id) {
   if (yedekSuruyor) return;
   yedekSuruyor = true;
   try {
     await saveNow();
     toast('Yedek hazırlanıyor…');
-    const file = await yedekDosyasi(id);
-    if (await dosyalariVer([file]) === 'indirildi') toast('Yedek dosyası indirildi.');
+    const alindi = Date.now(), file = await yedekDosyasi(id);
+    await dosyalariVer([file], async sonuc => {
+      if (sonuc === 'iptal') return;
+      if (sonuc === 'indirildi') toast('Yedek dosyası indirildi.');
+      if (cur?.id === id) { cur.yedek = alindi; await saveNow(); return; }
+      const i = await DB.get('inspections', id); if (!i) return;
+      i.yedek = alindi; await DB.put('inspections', i);
+      if (!cur) kartNotuKaldir(id);
+    });
   } catch (e) { alert('Yedek alınamadı: ' + (e?.message || 'bilinmeyen hata')); }
   finally { yedekSuruyor = false; }
 }
@@ -1522,8 +1722,11 @@ async function importFile(file, coklu) {
     const d = JSON.parse(await file.text());
     if (d.format !== 'tesis-denetim' || !d.inspection?.id) throw new Error('Bu dosya bir denetim yedeği değil.');
     const exists = await DB.get('inspections', d.inspection.id);
+    const copte = await DB.get('cop', 'd-' + d.inspection.id);   // silinmiş hâli bekliyorsa yerini yedek alır
     if (exists && !confirm(`“${exists.tesis.ad}” denetimi bu cihazda zaten var. Yedekteki haliyle değiştirilsin mi?`)) return;
     if (exists) for (const p of await DB.photosOf(exists.id)) await DB.del('photos', p.id);
+    else if (copte) await copSil(copte);
+    d.inspection.yedek = Date.now();   // elde yedek dosyası var
     // Yedekte programı varsa ve bu cihazda yoksa program da eklenir
     if (d.program?.id && !(await DB.get('programs', d.program.id))) await DB.put('programs', d.program);
     await DB.put('inspections', d.inspection);
@@ -1535,10 +1738,63 @@ async function importFile(file, coklu) {
 
 async function deleteInspection(id) {
   const insp = await DB.get('inspections', id);
-  if (!insp || !confirm(`“${insp.tesis.ad}” denetimi ve tüm fotoğrafları bu cihazdan kalıcı olarak silinecek. Emin misiniz?`)) return;
-  for (const p of await DB.photosOf(id)) await DB.del('photos', p.id);
-  await DB.del('inspections', id);
-  route();
+  if (!insp || !confirm(`“${insp.tesis.ad}” denetimi ve tüm fotoğrafları silinsin mi?\n\n30 gün “Son silinenler”de kalır, oradan geri alabilirsiniz.`)) return;
+  await copDenetim(insp);
+  await route();
+  toast(`“${insp.tesis.ad}” silindi.`, 6000, ['Geri al', async () => { await copGeriAl('d-' + id); route(); }]);
+}
+
+/* ---------- Son silinenler (30 gün) ----------
+   cop deposu: { id, tur, silindi, ad, kayit, … }. Önce buraya yazılır, sonra asıl yerinden silinir.
+   denetim: kayit = denetim, program = programının kopyası; fotoğrafları photos deposunda kalır, süre dolunca silinir.
+   foto: kayit = fotoğraf. ilave: kayit = ilave husus, liste, inspId, fotolar. */
+const COP_GUN = 30;
+async function copDenetim(insp) {
+  await DB.put('cop', { id: 'd-' + insp.id, tur: 'denetim', silindi: Date.now(), ad: insp.tesis.ad, kayit: insp, program: insp.programId ? await DB.get('programs', insp.programId) : undefined });
+  await DB.del('inspections', insp.id);
+}
+async function copFoto(p) {
+  const ilv = isIlv(p.itemId) ? findIlv(p.itemId) : null, it = ilv ? null : allItems(cur).find(i => i.id === p.itemId);
+  await DB.put('cop', { id: 'f-' + p.id, tur: 'foto', silindi: Date.now(), ad: `${cur.tesis.ad} • ${ilv ? ilvEtiket(ilv) : it ? 'Md. ' + it.no : 'Fotoğraf'}`, kayit: p });
+  await DB.del('photos', p.id);
+}
+// Dönüş: true ya da neden geri alınamadığı
+async function copGeriAl(id) {
+  const c = await DB.get('cop', id); if (!c) return 'Kayıt bulunamadı.';
+  if (c.tur === 'denetim') {
+    if (c.program?.id && !(await DB.get('programs', c.program.id))) await DB.put('programs', c.program);
+    await DB.put('inspections', c.kayit);
+  } else {
+    const inspId = c.tur === 'foto' ? c.kayit.inspId : c.inspId, insp = await DB.get('inspections', inspId);
+    if (!insp) return (await DB.get('cop', 'd-' + inspId)) ? 'Önce bu kaydın denetimini geri alın.' : 'Bu kaydın denetimi artık yok.';
+    if (c.tur === 'foto') {
+      if (isIlv(c.kayit.itemId) && !Object.values(insp.ilave || {}).flat().some(x => x.id === c.kayit.itemId)) return 'Önce bu fotoğrafın ilave hususunu geri alın.';
+      await DB.put('photos', c.kayit);
+    } else {
+      ((insp.ilave ||= {})[c.liste] ||= []).push(c.kayit);
+      for (const p of c.fotolar) await DB.put('photos', p);
+      await DB.put('inspections', insp);
+    }
+  }
+  await DB.del('cop', id);
+  return true;
+}
+async function copSil(c) {
+  if (c.tur === 'denetim' && !(await DB.get('inspections', c.kayit.id))) for (const pid of await DB.photoIdsOf(c.kayit.id)) await DB.del('photos', pid);
+  await DB.del('cop', c.id);
+}
+async function copTemizle() { for (const c of await DB.copEski(Date.now() - COP_GUN * GUN)) await copSil(c); }
+let copListe = [];
+async function viewSilinenler() {
+  setHeader('Son silinenler', '#/');
+  copListe = (await DB.all('cop')).sort((a, b) => b.silindi - a.silindi);
+  const TUR = { denetim: 'Denetim', foto: 'Fotoğraf', ilave: 'İlave husus' };
+  $('#app').innerHTML = `<p class="small muted" style="margin:2px 2px 12px">Silinen denetim, fotoğraf ve ilave hususlar burada 30 gün bekler, sonra kendiliğinden kalıcı olarak silinir.</p>
+    ${copListe.map(c => { const kalan = Math.max(1, Math.ceil(COP_GUN - (Date.now() - c.silindi) / GUN));
+      return `<div class="card cop">${c.tur === 'foto' ? `<img src="${c.kayit.data}" alt="Silinen fotoğraf">` : ''}
+      <div class="cop-t"><b>${esc(c.ad)}</b><span class="small muted">${TUR[c.tur]}${c.tur === 'denetim' && c.kayit.tarih ? ` • ${fmtDate(c.kayit.tarih)}` : ''}${c.fotolar?.length ? ` • ${c.fotolar.length} fotoğraf` : ''} • ${kalan} gün kaldı</span>
+      <div class="row"><button type="button" class="btn sm primary" data-cop-al="${c.id}">Geri al</button><button type="button" class="btn sm danger" data-cop-sil="${c.id}">Kalıcı sil</button></div></div></div>`; }).join('') || '<div class="empty">Son 30 günde silinen kayıt yok.</div>'}
+    ${copListe.length > 1 ? '<button type="button" class="btn danger block" data-cop-sil="hepsi" style="margin-top:16px">Hepsini kalıcı sil</button>' : ''}`;
 }
 
 /* ---------- Olaylar ---------- */
@@ -1549,6 +1805,21 @@ document.addEventListener('click', async e => {
   const ehk = t.closest('[data-eh-kaldir]');
   if (ehk && cur) return ehKaldir(ehk.dataset.ehKaldir);
   const item = t.closest('.item');
+  const km = t.closest('[data-kmenu]');
+  for (const m of $$('.kmenu-l:not([hidden])')) if (m !== km?.nextElementSibling) { m.hidden = true; m.previousElementSibling.setAttribute('aria-expanded', false); }
+  if (km) { const m = km.nextElementSibling; m.hidden = !m.hidden; km.setAttribute('aria-expanded', !m.hidden); return; }
+  const ys = t.closest('[data-yd-sus]');
+  if (ys) { const i = await DB.get('inspections', ys.dataset.ydSus); if (i) { i.yedekSus = Date.now(); await DB.put('inspections', i); } kartNotuKaldir(ys.dataset.ydSus); return; }
+  const ca = t.closest('[data-cop-al]');
+  if (ca) { const c = copListe.find(x => x.id === ca.dataset.copAl), s = await copGeriAl(ca.dataset.copAl); await viewSilinenler(); toast(s === true ? `“${c.ad}” geri alındı.` : s, 3500); return; }
+  const cs = t.closest('[data-cop-sil]');
+  if (cs) {
+    const hepsi = cs.dataset.copSil === 'hepsi', l = hepsi ? copListe : copListe.filter(x => x.id === cs.dataset.copSil);
+    if (!l.length || !confirm(`${hepsi ? `${l.length} kayıt` : `“${l[0].ad}”`} KALICI olarak silinecek, geri alınamaz. Emin misiniz?`)) return;
+    for (const c of l) await copSil(c);
+    await viewSilinenler(); toast('Kalıcı olarak silindi.'); return;
+  }
+  if (t.closest('[data-bos-git]') && cur) return sonrakiBos();
 
   const tp = t.closest('[data-toplu]');
   if (tp && cur) {
@@ -1572,7 +1843,7 @@ document.addEventListener('click', async e => {
     const a = cur.answers[id] ||= {};
     a.status = a.status === k ? undefined : k;
     delete a.otoDurum;
-    if (!a.status && !a.note) delete cur.answers[id];
+    if (!a.status && !a.note && !a.kalem && !a.secim) delete cur.answers[id];   // Var/Yok ve nitelik işaretleri korunur
     scheduleSave(); updateProgress();
     const el = rerenderItem(id);
     if ((k === 'saglamaz' || k === 'diger') && a.status && !a.note) $('textarea', el)?.focus({ preventScroll: true });
@@ -1602,12 +1873,14 @@ document.addEventListener('click', async e => {
     const f = findIlv(ilvEl.dataset.ilv); if (!f) return;
     const ph = curPhotos[f.x.id] || [];
     const bos = !f.x.baslik?.trim() && !f.x.note?.trim() && !f.x.status && !ph.length;
-    if (!bos && !confirm(`İlave husus ${f.i + 1}${ph.length ? ` ve ${ph.length} fotoğrafı` : ''} silinsin mi?`)) return;
+    if (!bos && !confirm(`İlave husus ${f.i + 1}${ph.length ? ` ve ${ph.length} fotoğrafı` : ''} silinsin mi?\n\n30 gün “Son silinenler”de kalır.`)) return;
+    if (!bos) await DB.put('cop', { id: 'i-' + f.x.id, tur: 'ilave', silindi: Date.now(), ad: `${cur.tesis.ad} • ${ilvEtiket(f)}`, kayit: f.x, liste: f.l, inspId: cur.id, fotolar: ph });
     for (const p of ph) await DB.del('photos', p.id);
     delete curPhotos[f.x.id];
     cur.ilave[f.l].splice(f.i, 1);
     const sonrakiler = (cur.ilave[f.l] || []).slice(f.i).map(x => x.id);   // numaraları kaydı, damgaları güncellenir
     if (!cur.ilave[f.l].length) delete cur.ilave[f.l];
+    cur.degisti = Date.now();
     await saveNow(); rerenderIlvBlock();
     for (const id of sonrakiler) ilvDamgaGuncelle(id);
     return;
@@ -1674,10 +1947,15 @@ document.addEventListener('click', async e => {
     const f = sh.parentElement, open = f.classList.contains('closed'), k = secOpenKey(f.dataset.fold);
     setFold(f, open);
     if (open) openSecs.add(k); else openSecs.delete(k);
+    // Üstte sabit duran başlık kapatılınca ekran o başlıkta kalsın
+    if (!open) { const fark = f.getBoundingClientRect().top - ustAlt(); if (fark < 0) kaydir(window.scrollY + fark - 8); }
     return;
   }
 
+  const czb = t.closest('[data-cz], [data-cz-arac], [data-cz-renk]');
+  if (czb) return cizimTikla(czb);
   const lb = t.closest('[data-lb]');
+  if (lb?.dataset.lb === 'ciz') return cizimAc();
   if (lb?.dataset.lb === 'save') { if (lbPhoto) savePhoto(lbPhoto); return; }
   if (lb?.dataset.lb === 'bilgi') { lbBilgiModu(true); return; }
   if (lb?.dataset.lb === 'bilgi-iptal') { lbBilgiModu(false); return; }
@@ -1703,10 +1981,11 @@ document.addEventListener('click', async e => {
     lbBilgiModu(false);
     return;
   }
-  if (t.id === 'lightbox' && $('#lightbox').classList.contains('editing')) return;
+  if (t.id === 'lightbox' && $('#lightbox').matches('.editing, .ciziyor')) return;
   if (lb || t.id === 'lightbox') {
-    if (lb?.dataset.lb === 'del' && lbPhoto && confirm('Bu fotoğraf silinsin mi?')) {
-      await DB.del('photos', lbPhoto.id);
+    if (lb?.dataset.lb === 'del' && lbPhoto && confirm('Bu fotoğraf silinsin mi?\n\n30 gün “Son silinenler”de kalır.')) {
+      await copFoto(curPhotos[lbPhoto.itemId].find(p => p.id === lbPhoto.id));
+      cur.degisti = Date.now();
       curPhotos[lbPhoto.itemId] = curPhotos[lbPhoto.itemId].filter(p => p.id !== lbPhoto.id);
       fotoYenile(lbPhoto.itemId);
     }
@@ -1737,6 +2016,8 @@ document.addEventListener('click', async e => {
     else window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY - $('.top').getBoundingClientRect().height - 10);
     return;
   }
+  const us = t.closest('[data-ust-sec]');
+  if (us) { AYAR.set({ ustPanel: us.dataset.ustSec }); ayarUstCiz(); return; }
   const tm = t.closest('[data-tema-sec]');
   if (tm) { AYAR.set({ tema: tm.dataset.temaSec }); ayarTemaCiz(); return; }
   if (t.closest('[data-ayar-sifirla]')) { AYAR.sifirla(); viewAyarlar(); toast('Varsayılan görünüme dönüldü.'); return; }
@@ -1744,6 +2025,7 @@ document.addEventListener('click', async e => {
   if (ex) return exportInspection(ex.dataset.export);
   const del = t.closest('[data-delete]');
   if (del) return deleteInspection(del.dataset.delete);
+  if (t.closest('[data-act="word"]')) return raporWord();
   if (t.closest('[data-act="print"]')) { await saveNow(); window.print(); }
   const tli = t.closest('.tutanak li');
   if (t.closest('[data-act="tt-copy"]')) return tutanakKopyala();
@@ -1846,3 +2128,4 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js');
 }
 route();
+copTemizle().catch(e => console.warn('son silinenler temizlenemedi', e));

@@ -1,5 +1,5 @@
 // Görünüm ayarları (boyut ve tema). Sayfa çizilmeden önce head'de uygulanır, böylece renk/boyut sıçraması olmaz.
-// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdfOlcek: 20..130 (yüzde, yalnız çıktı; %100 = eski ölçeğin %25'i, PDF_TABAN), pdfYazi: 5..12 (rapor metninin puntosu, yalnız çıktı; varsayılan 11), pdfFoto: 20..300 (yüzde; 100 = ~11 cm), tema: 'petrol' | ... }
+// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdfOlcek: 20..130 (yüzde, yalnız çıktı; %100 = eski ölçeğin %25'i, PDF_TABAN), pdfYazi: 5..12 (rapor metninin puntosu, yalnız çıktı; varsayılan 11), pdfFoto: 20..300 (yüzde; 100 = ~11 cm), tema: 'petrol' | ..., ustPanel: 'kucul' (kaydırınca küçülür) | 'sabit' }
 (function () {
   const ANAHTAR = 'tdAyar';
   const TEMALAR = {
@@ -10,7 +10,7 @@
     orman:    { ad: 'Orman yeşili & bal', brand: '#24543a' },
     bordo:    { ad: 'Bordo & hardal', brand: '#6b1f2a' }
   };
-  const VARSAYILAN = { olcek: 100, yazi: 15, pdfOlcek: 100, pdfYazi: 11, pdfFoto: 100, tema: 'petrol' };
+  const VARSAYILAN = { olcek: 100, yazi: 15, pdfOlcek: 100, pdfYazi: 11, pdfFoto: 100, tema: 'petrol', ustPanel: 'kucul' };
   const PDF_TABAN = 0.25;   // kullanıcı isteği (sw v32): eski PDF ölçeğinin %25'i yeni %100 (varsayılan)
   const PDF_YAZI_TABAN = 11;   // baskıda rapor metni 11pt
   const YAZI_TABAN = 15;   // style.css'te madde metni 15px; diğer yazılar aynı oranda değişir
