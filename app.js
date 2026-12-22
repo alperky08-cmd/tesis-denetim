@@ -196,6 +196,7 @@ const ilvPasses = x => (filter === 'all' || (filter === 'bos' ? !x.status : x.st
 function scheduleSave() { if (cur) cur.degisti = Date.now(); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
 async function saveNow() {
   clearTimeout(saveTimer);
+  await takipSakla();
   if (!cur) return;
   cur.updated = Date.now();
   await DB.put('inspections', cur);
@@ -244,7 +245,7 @@ async function route() {
   if (p[0] === 'ayarlar') { cur = null; return viewAyarlar(); }
   if (p[0] === 'temalar') { cur = null; return p[1] ? viewTemaDuzenle(p[1]) : viewTemalar(); }
   if (p[0] === 'silinenler') { cur = null; return viewSilinenler(); }
-  if (p[0] === 'yeni') { cur = null; progs = await DB.all('programs'); return viewInfo(null, p[1]); }
+  if (p[0] === 'yeni') { cur = null; progs = await DB.all('programs'); return viewInfo(null, p[1], p[2]); }
   if (p[0] === 'eh') { cur = null; progs = await DB.all('programs'); return viewEksik(p[1]); }
   if (p[0] === 'ehd' && p[1]) { cur = null; progs = await DB.all('programs'); const h = await DB.get('inspections', p[1]); if (!h) { location.hash = '#/'; return; } return viewEksik(h.programId, h); }
   if (p[0] === 'p' && p[1]) {
@@ -252,6 +253,7 @@ async function route() {
     if (p[1] === 'yeni') return viewProgForm(null);
     const pr = progById(p[1]);
     if (p[1] !== '-' && !pr) { location.hash = '#/'; return; }
+    if (p[2] === 'takip' && pr) return p[3] === 'duzenle' ? viewTakipDuzenle(pr) : viewTakip(pr);
     if (p[2] === 'duzenle') return viewProgForm(pr, !pr);
     return viewProgram(pr);
   }
@@ -278,7 +280,7 @@ let progs = [];          // son yüklenen programlar
 let homeQuery = '';      // ana sayfadaki tesis arama metni
 const progById = id => progs.find(p => p.id === id) || null;
 const progOfInsp = i => progById(i.programId);
-const progBack = i => `#/p/${progOfInsp(i)?.id || '-'}`;
+const progBack = i => `#/p/${progOfInsp(i)?.id || '-'}${tkGeri === i.id && progOfInsp(i)?.takip ? '/takip' : ''}`;   // takip sayfasından açıldıysa oraya döner
 const progYear = p => (p.baslangic || '').slice(0, 4) || '—';
 const progSort = (a, b) => (a.baslangic || '').localeCompare(b.baslangic || '') || a.created - b.created;
 const inspSort = (a, b) => (b.tarih || '').localeCompare(a.tarih || '') || b.updated - a.updated;
@@ -488,6 +490,7 @@ function temaKaydet() {
 /* ---------- Ana sayfa ---------- */
 let homeInsps = [];
 async function viewHome() {
+  tkGeri = tkKonum = null;
   setHeader('Tesis Denetim', null, '<a class="hbtn" href="#/ayarlar" aria-label="Ayarlar">⚙ Ayarlar</a>');
   let copN;
   [progs, homeInsps, copN] = await Promise.all([DB.all('programs'), DB.all('inspections'), DB.say('cop')]);
@@ -533,8 +536,9 @@ const progCard = (p, n) => `<div class="card pcard"><a class="pcard-a" href="#/p
 
 /* ---------- Program sayfası ---------- */
 async function viewProgram(pr) {
+  tkGeri = tkKonum = null;
   const list = (await DB.all('inspections')).filter(i => pr ? i.programId === pr.id : !progOfInsp(i)).sort(inspSort);
-  setHeader(pr ? pr.ad : 'Programsız denetimler', '#/', `<a class="hbtn" href="#/p/${pr ? pr.id : '-'}/duzenle">✎ Düzenle</a>`);
+  setHeader(pr ? pr.ad : 'Programsız denetimler', '#/', `${pr ? `<a class="hbtn tk-git" href="#/p/${pr.id}/takip">Takip</a>` : ''}<a class="hbtn" href="#/p/${pr ? pr.id : '-'}/duzenle">✎ Düzenle</a>`);
   const hedefler = [...progs].sort(progSort).reverse().filter(p => p.id !== pr?.id);
   const hedefSec = (pr ? '<option value="-">Programsız denetimler</option>' : '') + hedefler.map(p => `<option value="${p.id}">${esc(p.ad)} (${fmtDate(p.baslangic)})</option>`).join('');
   $('#app').innerHTML = `
@@ -545,6 +549,7 @@ async function viewProgram(pr) {
     ${pr || list.length ? `<button type="button" class="btn danger block" data-prog-del style="margin-top:20px">${pr ? 'Programı sil' : 'Klasörü sil'}</button>
     <div class="card delpanel" id="delPanel" hidden>
       <b>${pr ? `“${esc(pr.ad)}” programı silinsin.` : '“Programsız denetimler” klasörü kaldırılsın.'}</b>
+      ${pr?.takip?.tesisler.length ? `<p class="small muted">Denetim takip listesi ve yazdığınız sonuçlar da kalıcı olarak silinir.</p>` : ''}
       ${list.length ? `<p class="small muted">İçinde ${list.length} denetim var. Ne olsun?</p>
         ${hedefSec ? `<label class="small">Denetimleri şuraya taşı</label>
         <div class="row"><select id="delHedef">${hedefSec}</select></div>
@@ -620,11 +625,12 @@ async function moveInspection(id, pid) {
 }
 
 /* ---------- Tesis bilgileri formu ---------- */
-function viewInfo(insp, yeniProg) {
-  const t = insp?.tesis || {};
+function viewInfo(insp, yeniProg, takipId) {
+  const tkT = !insp && takipId ? progById(yeniProg)?.takip?.tesisler.find(x => x.id === takipId) : null;   // takip listesinden başlatılan denetim
+  const t = insp?.tesis || tkT || {};
   const isNew = !insp;
   const pid = isNew ? (progById(yeniProg)?.id || '') : (progOfInsp(insp)?.id || '');
-  setHeader(isNew ? 'Yeni denetim' : 'Tesis bilgileri', isNew ? `#/p/${pid || '-'}` : `#/d/${insp.id}`);
+  setHeader(isNew ? 'Yeni denetim' : 'Tesis bilgileri', isNew ? `#/p/${pid || '-'}${tkT ? '/takip' : ''}` : `#/d/${insp.id}`);
   const inc = insp ? inspLists(insp) : [CHECKLISTS[0].id];
   $('#app').innerHTML = `
   <form class="card form" id="infoForm" autocomplete="off">
@@ -675,7 +681,8 @@ async function submitInfo(form) {
   const lists = CHECKLISTS.length > 1 ? fd.getAll('liste') : [CHECKLISTS[0].id];
   if (!lists.length && !(cur && ehLists(cur).length)) { toast('En az bir kontrol listesi seçin.'); return; }
   const tesis = { ad: f.ad.trim(), tur: f.tur, sinif: f.sinif, belgeTuru: f.belgeTuru, belgeNo: f.belgeNo, oda: f.oda, yatak: f.yatak, il: f.il, ilce: f.ilce, adres: f.adres, yetkili: f.yetkili, yetkiliIletisim: f.yetkiliIletisim };
-  if (!cur) {
+  const yeni = !cur;
+  if (yeni) {
     const tpls = CHECKLISTS.filter(c => lists.includes(c.id));
     cur = {
       id: uid(), created: Date.now(), updated: Date.now(),
@@ -693,6 +700,9 @@ async function submitInfo(form) {
   }
   if (f.programId && f.programId !== '-') cur.programId = f.programId; else delete cur.programId;
   await saveNow();
+  // Takip listesinden başlatıldıysa tesis bu denetime bağlanır, "Geri" takip sayfasına döner
+  const [, , pid, tid] = location.hash.split('/'), pr = yeni && tid && await DB.get('programs', pid), x = pr?.takip?.tesisler.find(x => x.id === tid);
+  if (x && cur.programId === pr.id) { x.denetim = cur.id; await DB.put('programs', pr); tkGeri = cur.id; }
   location.hash = `#/d/${cur.id}`;
 }
 
@@ -2191,7 +2201,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   const ilkKurulum = !navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (ilkKurulum) return;
-    if (!cur && !/^#\/(eh|ehd|yeni)/.test(location.hash)) location.reload();
+    if (!cur && !/^#\/(eh|ehd|yeni)|\/takip/.test(location.hash)) location.reload();
     else toast('Uygulamanın yeni sürümü indirildi. Kapatıp açınca devreye girer.', 4000);
   });
   navigator.serviceWorker.register('sw.js');
