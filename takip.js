@@ -1,13 +1,14 @@
 'use strict';
 /* ---------- Denetim takibi ----------
    Görevlendirme PDF'inden (ya da yapıştırılan yazıdan) programdaki tesisler, başlangıç tarihi ve gün sayısı okunur.
-   Programda saklanır: pr.takip = { baslangic: 'YYYY-MM-DD', gun, yer, yazi: { tarih, sayi }, kisi, unvan,
+   Programda saklanır: pr.takip = { baslangic: 'YYYY-MM-DD', gun, yer, yazi: { tarih, sayi }, kisi, unvan, sira: 'artan' | 'azalan' | 'program',
      tesisler: [{ id, belgeNo, ad, il, ilce, bitti, bittiTarih, sonuc, denetim }] }.
    denetim: elle seçilen denetimin id'si, '-' = eşleştirme; yoksa belge no ve ada göre kendiliğinden bulunur.
+   Uygulamada denetimi olan tesiste tarih hep o denetimden okunur (tkTarihOf); bittiTarih yalnız denetimi olmayanlar içindir.
    PDF saklanmaz ve hiçbir yere gönderilmez; T.C. kimlik no gibi diğer bilgiler alınmaz.
    app.js'teki yardımcılar ($, esc, norm, DB, toast…) kullanılır. */
 
-const TK_SONUC = ['Uygun', 'Eksiklik var', 'Kapalı', 'Denetlenemedi'];
+const TK_SONUC = ['Uygun', 'Eksik hususlar var', 'Kapalı', 'Denetlenemedi'];
 const TK_IL = new Set(('adana adiyaman afyonkarahisar agri amasya ankara antalya artvin aydin balikesir bilecik bingol bitlis bolu burdur bursa canakkale cankiri corum denizli diyarbakir edirne elazig erzincan erzurum eskisehir gaziantep giresun gumushane hakkari hatay isparta mersin istanbul izmir kars kastamonu kayseri kirklareli kirsehir kocaeli konya kutahya malatya manisa kahramanmaras mardin mugla mus nevsehir nigde ordu rize sakarya samsun siirt sinop sivas tekirdag tokat trabzon tunceli sanliurfa usak van yozgat zonguldak aksaray bayburt karaman kirikkale batman sirnak bartin ardahan igdir yalova karabuk kilis osmaniye duzce').split(' '));
 const TK_BELGE = /^(?:[A-ZÇĞİÖŞÜ]{1,3}[_-])?\d{3,6}$/;
 
@@ -56,6 +57,25 @@ function takipEsle(tesisler, insps) {
     const i = insps.find(i => !alindi.has(i.id) && k(x, i)); if (i) bagla(x, i);
   }
   return es;
+}
+
+// Denetim tarihi tek yerde durur: varsa denetimin kendi tarihi, yoksa takipte yazılan
+const tkTarihOf = x => tk.es[x.id]?.tarih || x.bittiTarih || '';
+// Seçilen sıra: bitenler denetim tarihine göre, bitmeyenler programdaki sırayla sonda. Çizelge de bu sırayla çıkar.
+function takipSirali(t) {
+  if (t.sira === 'program') return t.tesisler;
+  const yon = t.sira === 'azalan' ? -1 : 1, son = x => x.bitti ? tkTarihOf(x) ? 0 : 1 : 2;
+  return [...t.tesisler].sort((a, b) => son(a) - son(b) || (son(a) ? 0 : yon * tkTarihOf(a).localeCompare(tkTarihOf(b))));
+}
+// Tesis bilgileri formunda değişen alanlar takip listesine de yazılır. Değişmeyen alanlarda programdaki resmî yazım kalır.
+async function takipBilgiIsle(insp, onceki) {
+  const pr = insp.programId && await DB.get('programs', insp.programId), l = pr?.takip?.tesisler;
+  if (!l || onceki.programId !== insp.programId) return;
+  const insps = (await DB.all('inspections')).filter(i => i.programId === pr.id).sort(inspSort).map(i => i.id === insp.id ? { ...i, tesis: onceki.tesis } : i);
+  const es = takipEsle(l, insps), x = l.find(x => es[x.id]?.id === insp.id); if (!x) return;
+  x.denetim = insp.id;   // ad değişse de eşleşme kopmasın
+  for (const a of ['ad', 'belgeNo', 'il', 'ilce']) { const v = String(insp.tesis[a] || '').trim(); if (v && v !== String(onceki.tesis[a] || '').trim()) x[a] = v; }
+  await DB.put('programs', pr);
 }
 
 /* ---- PDF okuma (pdfjs/ klasörü; yalnız ilk kullanımda yüklenir) ---- */
@@ -203,7 +223,7 @@ function takipSatir(x, i) {
       <a class="tk-ad" data-tk-ac href="${d ? `#/d/${d.id}` : `#/yeni/${tk.pr.id}/${x.id}`}">${i + 1}. ${esc(x.ad || 'Adsız tesis')}</a>
       <div class="tk-m">${esc([x.belgeNo, [x.ilce, x.il].filter(Boolean).join(' / ')].filter(Boolean).join(' • '))}</div>
       <a class="tk-l" data-tk-ac href="${d ? `#/d/${d.id}` : `#/yeni/${tk.pr.id}/${x.id}`}">${d ? `${s.done}/${s.total} madde${no ? `, <b>${no} uygun değil</b>` : ''} ›` : '+ Denetim başlat'}</a>
-      ${x.bitti ? `<label class="tk-m tk-tar">Denetim <input type="date" data-tk-tarih value="${esc(x.bittiTarih)}"></label>` : ''}
+      ${x.bitti || d ? `<label class="tk-m tk-tar">Denetim <input type="date" data-tk-tarih value="${esc(tkTarihOf(x))}"></label>` : ''}
     </div>
     <div class="tk-r"><textarea rows="2" data-tk-sonuc placeholder="Sonuç yazın" aria-label="${esc(x.ad)} sonucu">${esc(x.sonuc)}</textarea>
       <select data-tk-hazir aria-label="Hazır sonuç seç"><option value="">Hazır seç</option>${TK_SONUC.map(h => `<option>${h}</option>`).join('')}</select></div>
@@ -215,6 +235,10 @@ function takipBosNot() {
   el.hidden = !n; el.textContent = `${n} tesisin Sonuç alanı boş. Yapılmayanların gerekçesini de oraya yazabilirsiniz.`;
 }
 
+function takipListe() {
+  $('#tkListe').innerHTML = `<div class="tk-s tk-h"><span>Bitti</span><span>Tesis</span><span>Sonuç</span></div>${takipSirali(tk.pr.takip).map(takipSatir).join('')}`;
+  $$('[data-tk-sonuc]').forEach(tkBoy);
+}
 async function viewTakip(pr) {
   await takipAc(pr);
   const t = pr.takip;
@@ -227,15 +251,18 @@ async function viewTakip(pr) {
     return;
   }
   tk.es = takipEsle(t.tesisler, tk.insps);
+  for (const x of t.tesisler) if (x.sonuc === 'Eksiklik var') { x.sonuc = 'Eksik hususlar var'; tkKirli = true; }   // v44'teki hazır yanıtın yeni adı
+  await takipSakla();
   setHeader('Denetim takibi', `#/p/${pr.id}`, `<a class="hbtn" href="#/p/${pr.id}/takip/duzenle">✎ Düzenle</a>`, takipUst());
   $('#app').innerHTML = `
     <div class="prog-info small muted">${esc(pr.ad)}${t.yazi?.sayi ? `<br>Görevlendirme: ${esc(fmtDate(t.yazi.tarih))} tarihli, ${esc(t.yazi.sayi)} sayılı yazı` : ''}</div>
-    <div class="tk-liste"><div class="tk-s tk-h"><span>Bitti</span><span>Tesis</span><span>Sonuç</span></div>${t.tesisler.map(takipSatir).join('')}</div>
+    <label class="tk-sira small">Sıralama <select data-tk-sira>${[['artan', 'Denetim tarihi (eskiden yeniye)'], ['azalan', 'Denetim tarihi (yeniden eskiye)'], ['program', 'Programdaki sıra']].map(([k, a]) => `<option value="${k}"${(t.sira || 'artan') === k ? ' selected' : ''}>${a}</option>`).join('')}</select></label>
+    <div class="tk-liste" id="tkListe"></div>
     <p class="small muted" id="tkBosNot" style="margin:12px 2px 8px" hidden></p>
     <button type="button" class="btn primary block" data-tk="cizelge">Sonuç çizelgesi oluştur (PDF)</button>
     <details class="tk-yap tk-alt"><summary>Yeni görevlendirme PDF'i yükle</summary><p class="small muted">Yeni tesisler listeye eklenir. İşaretler ve sonuçlar silinmez.</p>${takipYukleHTML()}</details>`;
-  takipBosNot();
-  if (tkKonum?.id === pr.id) { const y = tkKonum.y; tkKonum = null; $$('[data-tk-sonuc]').forEach(tkBoy); window.scrollTo(0, y); } else $$('[data-tk-sonuc]').forEach(tkBoy);
+  takipListe(); takipBosNot();
+  if (tkKonum?.id === pr.id) { const y = tkKonum.y; tkKonum = null; window.scrollTo(0, y); }
 }
 
 /* ---- Listeyi ve süreyi elle düzenleme ---- */
@@ -288,7 +315,7 @@ async function takipCizelge() {
         ['Görev süresi', g.son ? `${fmtDate(t.baslangic)} – ${fmtDate(g.son)} (${t.gun} gün)` : ''],
         ['Özet', `Programda ${s.n} tesis var. ${s.b} tesis denetlendi, ${s.k} tesis denetlenmedi.`]
       ],
-      satirlar: t.tesisler.map(x => ({ belgeNo: x.belgeNo, ad: x.ad, yer: [x.ilce, x.il].filter(Boolean).join(' / '), tarih: fmtDate(x.bittiTarih), sonuc: x.sonuc, bitti: x.bitti })),
+      satirlar: takipSirali(t).map(x => ({ belgeNo: x.belgeNo, ad: x.ad, yer: [x.ilce, x.il].filter(Boolean).join(' / '), tarih: fmtDate(tkTarihOf(x)), sonuc: x.sonuc, bitti: x.bitti })),
       imza: [t.kisi || 'Denetim elemanı', t.unvan]
     });
     await dosyalariVer([file], sonuc => { if (sonuc === 'indirildi') toast('Çizelge indirildi.'); });
@@ -298,9 +325,11 @@ async function takipCizelge() {
 /* ---- Olaylar ---- */
 const tkBul = el => tk?.pr.takip?.tesisler.find(x => x.id === el.closest('[data-tk-id]')?.dataset.tkId);
 function takipYenile(x) {
-  const l = tk.pr.takip.tesisler, el = $(`.tk-s[data-tk-id="${x.id}"]`); if (!el) return;
-  el.outerHTML = takipSatir(x, l.indexOf(x));
-  tkBoy($(`.tk-s[data-tk-id="${x.id}"] textarea`)); $('#hsub').innerHTML = takipUst();
+  const l = takipSirali(tk.pr.takip), el = $(`.tk-s[data-tk-id="${x.id}"]`); if (!el) return;
+  // Sırası değiştiyse liste yeniden dizilir, değişmediyse yalnız bu satır yenilenir
+  if ($$('.tk-s[data-tk-id]').some((s, i) => s.dataset.tkId !== l[i].id)) { const y = window.scrollY; takipListe(); window.scrollTo(0, y); }
+  else { el.outerHTML = takipSatir(x, l.indexOf(x)); tkBoy($(`.tk-s[data-tk-id="${x.id}"] textarea`)); }
+  $('#hsub').innerHTML = takipUst();
 }
 document.addEventListener('click', e => {
   const ac = e.target.closest('[data-tk-ac]');
@@ -344,13 +373,23 @@ document.addEventListener('change', e => {
     const x = tkBul(el);
     x.bitti = el.checked;
     // Denetim tarihi: uygulamadaki denetiminde yazan tarih, yoksa bugün
-    if (x.bitti) x.bittiTarih = tk.es[x.id]?.tarih || tkBugun(); else delete x.bittiTarih;
+    if (x.bitti) x.bittiTarih = tkTarihOf(x) || tkBugun(); else delete x.bittiTarih;
     takipDegisti(); takipYenile(x);
-  } else if (el.matches('[data-tk-tarih]')) { tkBul(el).bittiTarih = el.value; takipDegisti(); }
+  } else if (el.matches('[data-tk-tarih]')) {
+    // Uygulamada denetimi varsa tarih onda da değişir
+    const x = tkBul(el), d = tk.es[x.id];
+    x.bittiTarih = el.value; takipDegisti();
+    if (d) { d.tarih = el.value; DB.get('inspections', d.id).then(i => { if (i) { i.tarih = el.value; i.degisti = Date.now(); return DB.put('inspections', i); } }); }
+  } else if (el.matches('[data-tk-sira]')) { tk.pr.takip.sira = el.value; takipDegisti(); takipListe(); }
   else if (el.matches('[data-tk-hazir]') && el.value) {
     // Elle yazılmış sonuç silinmez, seçilen onun başına gelir
     const x = tkBul(el), eski = (x.sonuc || '').trim();
     x.sonuc = !eski || TK_SONUC.includes(eski) ? el.value : `${el.value}. ${eski}`;
     takipDegisti(); takipYenile(x); takipBosNot();
   } else if (el.matches('select[data-tk-a]')) { const x = tkBul(el); if (el.value) x.denetim = el.value; else delete x.denetim; takipDegisti(); }
+});
+// Tarih seçici açıkken satır yer değiştirmesin; sıralama seçici kapanınca yapılır
+document.addEventListener('focusout', e => {
+  if (!e.target.matches?.('[data-tk-tarih]') || !tk?.pr.takip) return;
+  const x = tkBul(e.target); if (x) setTimeout(() => { if ($('#tkListe')) takipYenile(x); });
 });

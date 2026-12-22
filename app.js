@@ -692,6 +692,7 @@ async function submitInfo(form) {
     };
     curPhotos = {}; openNotes.clear(); openSecs.clear(); filter = 'all'; query = ''; tab = null;
   } else if (CHECKLISTS.length > 1 && !setLists(lists)) return;
+  const onceki = yeni ? null : structuredClone({ id: cur.id, programId: cur.programId, tesis: cur.tesis });
   Object.assign(cur, { tesis, tarih: f.tarih, neden: f.neden, denetciler: f.denetciler });
   for (const l of ehLists(cur)) {
     const e = ehOf(cur, l); if (!e || f['ehTarih_' + l] == null) continue;
@@ -700,6 +701,7 @@ async function submitInfo(form) {
   }
   if (f.programId && f.programId !== '-') cur.programId = f.programId; else delete cur.programId;
   await saveNow();
+  if (onceki) await takipBilgiIsle(cur, onceki);
   // Takip listesinden başlatıldıysa tesis bu denetime bağlanır, "Geri" takip sayfasına döner
   const [, , pid, tid] = location.hash.split('/'), pr = yeni && tid && await DB.get('programs', pid), x = pr?.takip?.tesisler.find(x => x.id === tid);
   if (x && cur.programId === pr.id) { x.denetim = cur.id; await DB.put('programs', pr); tkGeri = cur.id; }
