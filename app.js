@@ -237,10 +237,12 @@ let listeKonum = null;   // rapora ya da bilgilere gidilince listede kalınan ye
 async function route() {
   if (cur && $('#progBar')) listeKonum = { id: cur.id, tab, y: window.scrollY };
   await saveNow();
+  if (tmTaslak) { tmTaslak = null; AYAR.yenile(); }   // kaydedilmeyen tema önizlemesi kalkar
   document.title = SAYFA_BASLIK;
   const p = (location.hash.slice(1) || '/').split('/').filter(Boolean);
   window.scrollTo(0, 0);
   if (p[0] === 'ayarlar') { cur = null; return viewAyarlar(); }
+  if (p[0] === 'temalar') { cur = null; return p[1] ? viewTemaDuzenle(p[1]) : viewTemalar(); }
   if (p[0] === 'silinenler') { cur = null; return viewSilinenler(); }
   if (p[0] === 'yeni') { cur = null; progs = await DB.all('programs'); return viewInfo(null, p[1]); }
   if (p[0] === 'eh') { cur = null; progs = await DB.all('programs'); return viewEksik(p[1]); }
@@ -296,7 +298,7 @@ function inspCard(i, showProg) {
     ${showProg ? `<div class="insp-prog">📁 ${esc(pr ? pr.ad : 'Programsız denetimler')}</div>` : ''}
     <h3>${highlightHome(i.tesis.ad)}</h3>
     <div class="meta">${esc([i.tesis.tur, i.tesis.sinif, [i.tesis.ilce, i.tesis.il].filter(Boolean).join(' / ')].filter(Boolean).join(' • '))}<br>
-      Denetim: ${fmtDate(i.tarih)} • ${s.done}/${s.total} madde${s.saglamaz ? ` • <b style="color:var(--no)">${s.saglamaz} uygun değil</b>` : ''}</div>
+      Denetim: ${fmtDate(i.tarih)} • ${s.done}/${s.total} madde${s.saglamaz ? ` • <b style="color:var(--no-t)">${s.saglamaz} uygun değil</b>` : ''}</div>
     ${ehLists(i).map(l => `<div class="eh-iz">Eksik husus denetimi • ${esc(ehRef(ehOf(i, l)))}</div>`).join('')}
     <div class="minibar"><span style="width:${pct}%"></span></div>
     <div class="row">
@@ -396,13 +398,14 @@ function viewAyarlar() {
       <div class="item ay-ornek"><div class="item-head"><span class="no">12.3</span><p>Örnek madde: Odalarda yeterli aydınlatma bulunur.</p></div></div>
     </div>
     <div class="card">
-      <h3 class="ay-b">Tema renkleri</h3>
-      <div class="ay-temalar" id="ayTemalar"></div>
+      <h3 class="ay-b">Temalar</h3>
+      <p class="small muted" style="margin:0 0 12px">Hazır temalardan seçin ya da kendi renklerinizle tema oluşturun.</p>
+      <a class="ay-tema" href="#/temalar">${temaRenk(seciliTema())}<span style="flex:1">${esc(seciliTema().ad)}<br><span class="muted small">Seçili tema</span></span><span class="prog-ok">›</span></a>
     </div>
     <button type="button" class="btn block" data-ayar-sifirla>Varsayılan görünüme dön</button>
     <p class="small muted" style="margin-top:10px">Ayarlar bu cihazda saklanır. Görünüm ve yazı boyutu PDF'i etkilemez; PDF için yukarıdaki ayrı ayar kullanılır.</p>
   </div>`;
-  ayarTemaCiz(); ayarUstCiz();
+  ayarUstCiz();
 }
 function ayarUstCiz() {
   const box = $('#ayUst'); if (!box) return;
@@ -414,11 +417,72 @@ const pdfYaziEtiket = v => `${v} punto${+v === AYAR.PDF_YAZI_TABAN ? ' (varsayı
 const fotoEtiket = v => `%${v} (yaklaşık ${String(Math.round(v * 1.1) / 10).replace('.', ',')} cm)${+v === 100 ? ' (varsayılan)' : ''}`;
 const pdfEtiket = v => `%${v}${+v === 100 ? ' (varsayılan)' : ''}`;
 const yaziEtiket = v => `${v} punto${+v === AYAR.YAZI_TABAN ? ' (varsayılan)' : ''}`;
-function ayarTemaCiz() {
-  const box = $('#ayTemalar'); if (!box) return;
-  const sec = AYAR.get().tema;
-  box.innerHTML = Object.entries(AYAR.TEMALAR).map(([k, t]) => `<button type="button" class="ay-tema${k === sec ? ' on' : ''}" data-tema-sec="${k}" aria-pressed="${k === sec}">
-      <span class="ay-renk" data-tema-onizle="${k}"><i></i></span><span>${esc(t.ad)}${k === 'petrol' ? ' <span class="muted small">(varsayılan)</span>' : ''}</span></button>`).join('');
+
+/* ---------- Temalar (Ayarlar > Temalar) ----------
+   Hazır temalar ayar.js'te; kendi temaların tdAyar.ozelTema'da. Silinen hazır tema gizliTema'ya yazılır, geri getirilebilir. */
+const seciliTema = () => AYAR.temalar()[AYAR.get().tema] || AYAR.TEMALAR.petrol;
+function temaRenk(t) {
+  const o = t.ozel ? AYAR.turet(t) : t;
+  return `<span class="ay-renk" style="background:linear-gradient(90deg,${o.brand} 45%,${o.accent} 45% 72%,${o.zemin} 72%)"></span>`;
+}
+function viewTemalar() {
+  setHeader('Temalar', '#/ayarlar');
+  const a = AYAR.get(), hepsi = Object.entries(AYAR.temalar());
+  let grup = '';
+  $('#app').innerHTML = `<a class="btn primary block" href="#/temalar/yeni" style="margin-bottom:12px">+ Kendi temanı oluştur</a>
+    <div class="card ay-temalar">${hepsi.map(([k, t]) => `${t.grup !== grup ? `<div class="ay-grup">${esc(grup = t.grup)}</div>` : ''}<div class="tm-satir">
+      <button type="button" class="ay-tema${k === a.tema ? ' on' : ''}" data-tema-sec="${k}" aria-pressed="${k === a.tema}">${temaRenk(t)}<span>${esc(t.ad)}${k === 'petrol' ? ' <span class="muted small">(varsayılan)</span>' : ''}${t.aciklama ? `<br><span class="muted small">${esc(t.aciklama)}</span>` : ''}</span></button>
+      ${t.ozel ? `<a class="tm-b" href="#/temalar/${k}" aria-label="${esc(t.ad)} temasını düzenle" title="Düzenle">✎</a>` : ''}
+      ${hepsi.length > 1 ? `<button type="button" class="tm-b sil" data-tema-sil="${k}" aria-label="${esc(t.ad)} temasını sil" title="Sil">🗑</button>` : ''}
+    </div>`).join('')}</div>
+    ${a.gizliTema.length ? `<button type="button" class="btn block" data-tema-getir>Silinen hazır temaları geri getir (${a.gizliTema.length})</button>` : ''}`;
+}
+function temaSil(k) {
+  const a = AYAR.get(), hepsi = AYAR.temalar(), t = hepsi[k]; if (!t) return;
+  const kalan = Object.keys(hepsi).filter(x => x !== k); if (!kalan.length) return;
+  const eski = { tema: a.tema, ozelTema: a.ozelTema, gizliTema: a.gizliTema };
+  AYAR.set({
+    ...(t.ozel ? { ozelTema: a.ozelTema.filter(x => x.id !== k) } : { gizliTema: [...a.gizliTema, k] }),
+    ...(a.tema === k ? { tema: kalan.includes('petrol') ? 'petrol' : kalan[0] } : {})   // seçili tema silinirse
+  });
+  const y = window.scrollY; viewTemalar(); window.scrollTo(0, y);
+  toast(`“${t.ad}” silindi.`, 6000, ['Geri al', () => { AYAR.set(eski); if (location.hash === '#/temalar') viewTemalar(); }]);
+}
+let tmTaslak = null;   // düzenlenen tema { id, ad, brand, accent, zemin }
+function viewTemaDuzenle(id) {
+  const var_ = AYAR.get().ozelTema.find(t => t.id === id), s = seciliTema();
+  if (id !== 'yeni' && !var_) { location.hash = '#/temalar'; return; }
+  tmTaslak = var_ ? { ...var_ } : { id: 'o-' + uid(), ad: '', brand: s.brand, accent: s.accent, zemin: s.zemin };
+  setHeader(var_ ? 'Temayı düzenle' : 'Kendi temanı oluştur', '#/temalar');
+  const alan = (k, ad, acik) => `<label class="tm-renk"><input type="color" data-tm="${k}" value="${tmTaslak[k]}"><span><b>${ad}</b><span class="muted small">${acik}</span></span></label>`;
+  $('#app').innerHTML = `<form class="card form" id="temaForm" autocomplete="off">
+      <label for="tmAd" style="margin-top:0">Tema adı</label>
+      <input id="tmAd" name="ad" maxlength="30" placeholder="ör. Benim temam" value="${esc(tmTaslak.ad)}">
+      <label>Renkler <span class="muted small">(değiştirmek için renge dokunun)</span></label>
+      ${alan('brand', 'Ana renk', 'Üst panel, madde başlıkları, düğmeler')}
+      ${alan('accent', 'Vurgu rengi', 'Seçili filtre, ilerleme çubuğu, tamamlanan rozeti')}
+      ${alan('zemin', 'Arka fon', 'Koyu bir renk seçerseniz koyu tema olur')}
+      <div class="alert" id="tmNot" hidden>Yazılar okunsun diye seçtiğiniz renklerin tonu biraz ayarlandı.</div>
+      <button class="btn primary block" style="margin-top:16px">Kaydet ve kullan</button>
+    </form>
+    <h3 class="ay-b" style="margin:18px 2px 8px">Önizleme</h3>
+    <div class="ayarlar" inert>
+      <section class="fold closed tamam sec"><h2 class="fold-h"><span class="t">Madde 13 – Tamamlanan başlık</span><span class="c">✓ 10/10</span></h2></section>
+      <section class="fold"><h2 class="fold-h" style="position:static"><span class="t">Madde 14 – Açık başlık</span><span class="c">1/2</span></h2><div class="fold-body">
+        <article class="item st-saglar"><div class="item-head"><span class="no">14.1</span><p>Odalarda yeterli aydınlatma bulunur.</p></div><div class="seg">${ORDER.map(k => `<button type="button" class="sbtn s-${k}${k === 'saglar' ? ' on' : ''}">${STATUS[k].label}</button>`).join('')}</div></article>
+        <article class="item"><div class="item-head"><span class="no">14.2</span><p>Tesislerde devamlı sıcak su bulunur.</p></div><div class="seg">${ORDER.map(k => `<button type="button" class="sbtn s-${k}">${STATUS[k].label}</button>`).join('')}</div></article>
+      </div></section>
+    </div>`;
+  temaOnizle();
+}
+function temaOnizle() { AYAR.onizle(tmTaslak); $('#tmNot').hidden = !AYAR.turet(tmTaslak).duzeltildi; }
+function temaKaydet() {
+  const a = AYAR.get(), ozel = [...a.ozelTema], i = ozel.findIndex(t => t.id === tmTaslak.id);
+  tmTaslak.ad = $('#tmAd').value.trim() || `Temam ${i < 0 ? ozel.length + 1 : i + 1}`;
+  if (i < 0) ozel.push(tmTaslak); else ozel[i] = tmTaslak;
+  AYAR.set({ ozelTema: ozel, tema: tmTaslak.id });
+  toast(`“${tmTaslak.ad}” kaydedildi.`);
+  location.hash = '#/temalar';
 }
 
 /* ---------- Ana sayfa ---------- */
@@ -1291,7 +1355,7 @@ function tutanakHTML() {
   const kontrol = ek.some(e => e.tur === 'not' || e.tur === 'ham');
   return `<div class="tt-bar noprint">
       <button type="button" class="btn sm" data-act="tt-copy">Tutanağa kopyala</button>
-      ${kontrol ? '<span class="muted small">Notlarınızdan kurulan cümleler solda kehribar çizgiyle işaretli. Göz atın, gerekirse “Düzenle” ile değiştirin.</span>' : ''}
+      ${kontrol ? '<span class="muted small">Notlarınızdan kurulan cümleler solda renkli çizgiyle işaretli. Göz atın, gerekirse “Düzenle” ile değiştirin.</span>' : ''}
     </div>
     <ol class="tutanak">${ek.map(e => `<li class="tt-${e.tur}" data-tt="${e.key}">
       <span class="tt-no">${e.n}.</span><span class="tt-m">${esc(e.metin)}</span>${e.dayanak ? ` <span class="tt-d">(${esc(e.dayanak)})</span>` : ''}
@@ -1402,7 +1466,7 @@ function viewReport() {
       <tr><th>Ana başlık</th>${ORDER.map(k => `<th>${STATUS[k].label}</th>`).join('')}</tr>
       ${lists.map(l => { const c = listStats(l); return `<tr><td>${esc(listTitle(cur, l))}</td>${ORDER.map(k => `<td data-l="${STATUS[k].label}">${c[k]}</td>`).join('')}</tr>`; }).join('')}
     </table>` : ''}
-    ${ilv.length ? `<p>İlave hususlar: <b>${ilv.length}</b> (${ORDER.map(k => [k, ilv.filter(x => x.status === k).length]).filter(([, n]) => n).map(([k, n]) => k === 'saglamaz' ? `<b style="color:var(--no)">${n} uygun değil</b>` : `${n} ${STATUS[k].label.toLocaleLowerCase('tr')}`).join(', ')}).</p>` : ''}
+    ${ilv.length ? `<p>İlave hususlar: <b>${ilv.length}</b> (${ORDER.map(k => [k, ilv.filter(x => x.status === k).length]).filter(([, n]) => n).map(([k, n]) => k === 'saglamaz' ? `<b style="color:var(--no-t)">${n} uygun değil</b>` : `${n} ${STATUS[k].label.toLocaleLowerCase('tr')}`).join(', ')}).</p>` : ''}
     ${uyum !== null ? `<p>Aranan şartlar içinde uygunluk oranı: <b>%${uyum}</b> (${s.saglar} / ${degerlendirilen}; “Aranmaz” ve “Diğer” hariç).</p>` : ''}
 
     <h2>4. Madde madde değerlendirme</h2>
@@ -2019,7 +2083,10 @@ document.addEventListener('click', async e => {
   const us = t.closest('[data-ust-sec]');
   if (us) { AYAR.set({ ustPanel: us.dataset.ustSec }); ayarUstCiz(); return; }
   const tm = t.closest('[data-tema-sec]');
-  if (tm) { AYAR.set({ tema: tm.dataset.temaSec }); ayarTemaCiz(); return; }
+  if (tm) { AYAR.set({ tema: tm.dataset.temaSec }); const y = window.scrollY; viewTemalar(); window.scrollTo(0, y); return; }
+  const ts = t.closest('[data-tema-sil]');
+  if (ts) return temaSil(ts.dataset.temaSil);
+  if (t.closest('[data-tema-getir]')) { AYAR.set({ gizliTema: [] }); viewTemalar(); toast('Hazır temalar geri geldi.'); return; }
   if (t.closest('[data-ayar-sifirla]')) { AYAR.sifirla(); viewAyarlar(); toast('Varsayılan görünüme dönüldü.'); return; }
   const ex = t.closest('[data-export]');
   if (ex) return exportInspection(ex.dataset.export);
@@ -2042,6 +2109,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.matches('[data-eh-f]')) return ehAlan(t);
+  if (t.matches('[data-tm]')) { tmTaslak[t.dataset.tm] = t.value; temaOnizle(); return; }
   if (t.id === 'q') { setQuery(t.value); return; }
   if (t.id === 'ayPdfYazi') { AYAR.set({ pdfYazi: +t.value }); $('#ayPdfYaziDeger').textContent = pdfYaziEtiket(t.value); return; }
   if (t.id === 'ayPdfFoto') { AYAR.set({ pdfFoto: +t.value }); $('#ayPdfFotoDeger').textContent = fotoEtiket(t.value); return; }
@@ -2108,6 +2176,7 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('submit', e => {
   if (e.target.id === 'infoForm') { e.preventDefault(); submitInfo(e.target); }
+  if (e.target.id === 'temaForm') { e.preventDefault(); temaKaydet(); }
   if (e.target.id === 'progForm') { e.preventDefault(); submitProg(e.target); }
 });
 
