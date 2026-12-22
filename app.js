@@ -296,7 +296,7 @@ function inspCard(i, showProg) {
     ${showProg ? `<div class="insp-prog">📁 ${esc(pr ? pr.ad : 'Programsız denetimler')}</div>` : ''}
     <h3>${highlightHome(i.tesis.ad)}</h3>
     <div class="meta">${esc([i.tesis.tur, i.tesis.sinif, [i.tesis.ilce, i.tesis.il].filter(Boolean).join(' / ')].filter(Boolean).join(' • '))}<br>
-      Denetim: ${fmtDate(i.tarih)} • ${s.done}/${s.total} madde${s.saglamaz ? ` • <b style="color:var(--no)">${s.saglamaz} uygun değil</b>` : ''}</div>
+      Denetim: ${fmtDate(i.tarih)} • ${s.done}/${s.total} madde${s.saglamaz ? ` • <b style="color:var(--no-t)">${s.saglamaz} uygun değil</b>` : ''}</div>
     ${ehLists(i).map(l => `<div class="eh-iz">Eksik husus denetimi • ${esc(ehRef(ehOf(i, l)))}</div>`).join('')}
     <div class="minibar"><span style="width:${pct}%"></span></div>
     <div class="row">
@@ -417,8 +417,9 @@ const yaziEtiket = v => `${v} punto${+v === AYAR.YAZI_TABAN ? ' (varsayılan)' :
 function ayarTemaCiz() {
   const box = $('#ayTemalar'); if (!box) return;
   const sec = AYAR.get().tema;
-  box.innerHTML = Object.entries(AYAR.TEMALAR).map(([k, t]) => `<button type="button" class="ay-tema${k === sec ? ' on' : ''}" data-tema-sec="${k}" aria-pressed="${k === sec}">
-      <span class="ay-renk" data-tema-onizle="${k}"><i></i></span><span>${esc(t.ad)}${k === 'petrol' ? ' <span class="muted small">(varsayılan)</span>' : ''}</span></button>`).join('');
+  let grup = '';
+  box.innerHTML = Object.entries(AYAR.TEMALAR).map(([k, t]) => `${t.grup !== grup ? `<div class="ay-grup">${esc(grup = t.grup)}</div>` : ''}<button type="button" class="ay-tema${k === sec ? ' on' : ''}" data-tema-sec="${k}" aria-pressed="${k === sec}">
+      <span class="ay-renk" style="background:linear-gradient(90deg,${t.brand} 45%,${t.accent} 45% 72%,${t.zemin} 72%)"></span><span>${esc(t.ad)}${t.aciklama ? `<br><span class="muted small">${esc(t.aciklama)}</span>` : ''}${k === 'petrol' ? ' <span class="muted small">(varsayılan)</span>' : ''}</span></button>`).join('');
 }
 
 /* ---------- Ana sayfa ---------- */
@@ -1291,7 +1292,7 @@ function tutanakHTML() {
   const kontrol = ek.some(e => e.tur === 'not' || e.tur === 'ham');
   return `<div class="tt-bar noprint">
       <button type="button" class="btn sm" data-act="tt-copy">Tutanağa kopyala</button>
-      ${kontrol ? '<span class="muted small">Notlarınızdan kurulan cümleler solda kehribar çizgiyle işaretli. Göz atın, gerekirse “Düzenle” ile değiştirin.</span>' : ''}
+      ${kontrol ? '<span class="muted small">Notlarınızdan kurulan cümleler solda renkli çizgiyle işaretli. Göz atın, gerekirse “Düzenle” ile değiştirin.</span>' : ''}
     </div>
     <ol class="tutanak">${ek.map(e => `<li class="tt-${e.tur}" data-tt="${e.key}">
       <span class="tt-no">${e.n}.</span><span class="tt-m">${esc(e.metin)}</span>${e.dayanak ? ` <span class="tt-d">(${esc(e.dayanak)})</span>` : ''}
@@ -1402,7 +1403,7 @@ function viewReport() {
       <tr><th>Ana başlık</th>${ORDER.map(k => `<th>${STATUS[k].label}</th>`).join('')}</tr>
       ${lists.map(l => { const c = listStats(l); return `<tr><td>${esc(listTitle(cur, l))}</td>${ORDER.map(k => `<td data-l="${STATUS[k].label}">${c[k]}</td>`).join('')}</tr>`; }).join('')}
     </table>` : ''}
-    ${ilv.length ? `<p>İlave hususlar: <b>${ilv.length}</b> (${ORDER.map(k => [k, ilv.filter(x => x.status === k).length]).filter(([, n]) => n).map(([k, n]) => k === 'saglamaz' ? `<b style="color:var(--no)">${n} uygun değil</b>` : `${n} ${STATUS[k].label.toLocaleLowerCase('tr')}`).join(', ')}).</p>` : ''}
+    ${ilv.length ? `<p>İlave hususlar: <b>${ilv.length}</b> (${ORDER.map(k => [k, ilv.filter(x => x.status === k).length]).filter(([, n]) => n).map(([k, n]) => k === 'saglamaz' ? `<b style="color:var(--no-t)">${n} uygun değil</b>` : `${n} ${STATUS[k].label.toLocaleLowerCase('tr')}`).join(', ')}).</p>` : ''}
     ${uyum !== null ? `<p>Aranan şartlar içinde uygunluk oranı: <b>%${uyum}</b> (${s.saglar} / ${degerlendirilen}; “Aranmaz” ve “Diğer” hariç).</p>` : ''}
 
     <h2>4. Madde madde değerlendirme</h2>

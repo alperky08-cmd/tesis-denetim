@@ -2,13 +2,20 @@
 // localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdfOlcek: 20..130 (yüzde, yalnız çıktı; %100 = eski ölçeğin %25'i, PDF_TABAN), pdfYazi: 5..12 (rapor metninin puntosu, yalnız çıktı; varsayılan 11), pdfFoto: 20..300 (yüzde; 100 = ~11 cm), tema: 'petrol' | ..., ustPanel: 'kucul' (kaydırınca küçülür) | 'sabit' }
 (function () {
   const ANAHTAR = 'tdAyar';
+  // brand/accent/zemin: Ayarlar'daki küçük önizleme ve telefonun üst çubuğu için (asıl renkler style.css'te html[data-tema])
   const TEMALAR = {
-    petrol:   { ad: 'Petrol & kehribar', brand: '#0f4c5c' },
-    lacivert: { ad: 'Lacivert & mercan', brand: '#1e3a5f' },
-    antrasit: { ad: 'Antrasit & turkuaz', brand: '#2d333b' },
-    murdum:   { ad: 'Mürdüm & altın', brand: '#4a2c4f' },
-    orman:    { ad: 'Orman yeşili & bal', brand: '#24543a' },
-    bordo:    { ad: 'Bordo & hardal', brand: '#6b1f2a' }
+    petrol:   { ad: 'Petrol & kehribar', grup: 'Klasik', brand: '#0f4c5c', accent: '#f2a541', zemin: '#e9f0f0' },
+    lacivert: { ad: 'Lacivert & mercan', grup: 'Klasik', brand: '#1e3a5f', accent: '#ff8a65', zemin: '#eceff4' },
+    antrasit: { ad: 'Antrasit & turkuaz', grup: 'Klasik', brand: '#2d333b', accent: '#3cc1b4', zemin: '#eef0f2' },
+    murdum:   { ad: 'Mürdüm & altın', grup: 'Klasik', brand: '#4a2c4f', accent: '#e0b44c', zemin: '#f1edf1' },
+    orman:    { ad: 'Orman yeşili & bal', grup: 'Klasik', brand: '#24543a', accent: '#f0b84a', zemin: '#ecf1ec' },
+    bordo:    { ad: 'Bordo & hardal', grup: 'Klasik', brand: '#6b1f2a', accent: '#e3b341', zemin: '#f3eeee' },
+    adacayi:  { ad: 'Adaçayı & krem', grup: 'Yumuşak', brand: '#56705f', accent: '#eccf97', zemin: '#f3f3ea' },
+    lavanta:  { ad: 'Lavanta & şeftali', grup: 'Yumuşak', brand: '#6b6391', accent: '#f4c3a5', zemin: '#f3f1f8' },
+    pus:      { ad: 'Pus mavisi & buğday', grup: 'Yumuşak', brand: '#4d7087', accent: '#edd190', zemin: '#eef3f6' },
+    gul:      { ad: 'Gül kurusu & pudra', grup: 'Yumuşak', brand: '#93606a', accent: '#f4cfb6', zemin: '#f8f1ef' },
+    ege:      { ad: 'Ege avlusu', grup: 'Claude’un seçtikleri', aciklama: 'Kireç beyazı duvar, kobalt kapı, begonvil', brand: '#234b8c', accent: '#f79abf', zemin: '#f7f4ec' },
+    kutup:    { ad: 'Kutup ışıkları', grup: 'Claude’un seçtikleri', aciklama: 'Koyu tema: gece gökyüzü ve yeşil ışık', brand: '#38418a', accent: '#7eecc0', zemin: '#0f1424' }
   };
   const VARSAYILAN = { olcek: 100, yazi: 15, pdfOlcek: 100, pdfYazi: 11, pdfFoto: 100, tema: 'petrol', ustPanel: 'kucul' };
   const PDF_TABAN = 0.25;   // kullanıcı isteği (sw v32): eski PDF ölçeğinin %25'i yeni %100 (varsayılan)
