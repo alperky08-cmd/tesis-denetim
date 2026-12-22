@@ -29,6 +29,21 @@
 <main id="app"></main>
 <div id="lightbox" class="lightbox" hidden>
   <img alt="">
+  <canvas id="lb-tuval"></canvas>
+  <div class="lb-ciz">
+    <div class="lb-actions">
+      <button type="button" class="btn sm" data-cz-arac="daire">◯ Daire</button>
+      <button type="button" class="btn sm" data-cz-arac="ok">↗ Ok</button>
+      <button type="button" class="cz-renk" data-cz-renk="kirmizi" aria-label="Kırmızı"></button>
+      <button type="button" class="cz-renk sari" data-cz-renk="sari" aria-label="Sarı"></button>
+      <button type="button" class="btn sm" data-cz="geri">↶ Geri al</button>
+    </div>
+    <div class="lb-actions">
+      <button type="button" class="btn primary" data-cz="kaydet">Kaydet</button>
+      <button type="button" class="btn" data-cz="iptal">Vazgeç</button>
+    </div>
+    <div class="muted small">Parmağınızı sürükleyerek çizin.</div>
+  </div>
   <div class="lb-bilgi" hidden>
     <div class="lb-damga">
       <label for="lb-damga-metin">Tarih, saat ve başlık yazısı</label>
@@ -47,6 +62,7 @@
   <div class="lb-actions ana">
     <button type="button" class="btn primary" data-lb="save">Telefona kaydet</button>
     <button type="button" class="btn" data-lb="bilgi">✎ Yazıyı düzenle</button>
+    <button type="button" class="btn" data-lb="ciz">◯ Daire / ok çiz</button>
     <button type="button" class="btn danger" data-lb="del">Fotoğrafı sil</button>
     <button type="button" class="btn" data-lb="close">Kapat</button>
   </div>
@@ -55,6 +71,7 @@
 <script src="checklists.js"></script>
 <script src="tespitler.js"></script>
 <script src="eksik.js"></script>
+<script src="word.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
