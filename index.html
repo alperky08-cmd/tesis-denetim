@@ -34,15 +34,18 @@
     <div class="lb-actions">
       <button type="button" class="btn sm" data-cz-arac="daire">◯ Daire</button>
       <button type="button" class="btn sm" data-cz-arac="kare">▢ Kare</button>
+      <button type="button" class="btn sm" data-cz-arac="cizgi">╱ Çizgi</button>
       <button type="button" class="btn sm" data-cz-arac="ok">↗ Ok</button>
+      <button type="button" class="btn sm" data-cz-arac="metin">T Metin</button>
       <button type="button" class="btn sm" data-cz="geri">↶ Geri al</button>
     </div>
     <div class="lb-actions cz-palet" id="czPalet" role="group" aria-label="Çizim rengi"></div>
+    <input id="czMetin" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="Metni buraya yazın" aria-label="Fotoğrafa eklenecek metin" hidden>
     <div class="lb-actions">
       <button type="button" class="btn primary" data-cz="kaydet">Kaydet</button>
       <button type="button" class="btn" data-cz="iptal">Vazgeç</button>
     </div>
-    <div class="muted small">Parmağınızı sürükleyerek çizin.</div>
+    <div class="muted small" id="czIpucu"></div>
   </div>
   <div class="lb-bilgi" hidden>
     <div class="lb-damga">
@@ -62,7 +65,7 @@
   <div class="lb-actions ana">
     <button type="button" class="btn primary" data-lb="save">Telefona kaydet</button>
     <button type="button" class="btn" data-lb="bilgi">✎ Yazıyı düzenle</button>
-    <button type="button" class="btn" data-lb="ciz">◯ Daire / kare / ok çiz</button>
+    <button type="button" class="btn" data-lb="ciz">◯ Çizim / metin ekle</button>
     <button type="button" class="btn danger" data-lb="del">Fotoğrafı sil</button>
     <button type="button" class="btn" data-lb="close">Kapat</button>
   </div>

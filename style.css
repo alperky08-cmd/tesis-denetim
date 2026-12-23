@@ -508,6 +508,10 @@ main:has(.bos-git:not([hidden])){padding-bottom:calc(84px + env(safe-area-inset-
 .lb-ciz [aria-pressed="true"]{outline:3px solid var(--accent);outline-offset:1px}
 .lb-ciz button:disabled{opacity:.45}
 .cz-palet{gap:8px}
+#czMetin{display:block;width:100%;max-width:420px;margin:12px auto 0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#1b2b2b;font-size:max(16px,calc(16px*var(--yazi,1)))}
+#czMetin[hidden]{display:none}
+#czMetin:disabled{opacity:.45}
+#czIpucu{min-height:2.8em}
 .cz-renk{width:34px;height:34px;padding:0;border-radius:50%;border:2px solid #fff;cursor:pointer}
 
 /* Denetim takibi (sw v44) */
