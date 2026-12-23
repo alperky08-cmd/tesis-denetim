@@ -51,21 +51,91 @@ const DB = (() => {
       t.onerror = t.onabort = () => rej(t.error);
     });
   };
+  // Fotoğraf kaydı değişince küçük kopyası da geçersiz olur. Tam resmi olmayan (hafif) kayıt asla yazılmaz: asıl fotoğrafı ezerdi.
+  const yaz = async (st, fn, id, v) => {
+    if (st === 'photos' && v && (v.hafif || typeof v.data !== 'string')) throw new Error('eksik fotoğraf kaydı');
+    const o = await run(st, 'readwrite', fn);
+    if (st === 'photos') await KUCUK.sil(id);
+    return o;
+  };
   return {
     get: (st, k) => run(st, 'readonly', s => s.get(k)),
     all: st => run(st, 'readonly', s => s.getAll()),
-    put: (st, v) => run(st, 'readwrite', s => s.put(v)),
-    del: (st, k) => run(st, 'readwrite', s => s.delete(k)),
+    put: (st, v) => yaz(st, s => s.put(v), v.id, v),
+    del: (st, k) => yaz(st, s => s.delete(k), k),
     say: st => run(st, 'readonly', s => s.count()),
     copEski: sinir => run('cop', 'readonly', s => s.index('silindi').getAll(IDBKeyRange.upperBound(sinir))),
-    photosOf: id => run('photos', 'readonly', s => s.index('insp').getAll(id)),
     photoIdsOf: id => run('photos', 'readonly', s => s.index('insp').getAllKeys(id))
   };
 })();
 
+/* ---------- Fotoğrafların küçük kopyaları ----------
+   Bir fotoğraf açılınca bellekte ~20 MB tutar; hepsi birden açılınca çok fotoğraflı denetimde iPhone sayfayı kapatıyordu.
+   Bu yüzden listede küçük kopya, raporda 1600 px kopya kullanılır; asıl fotoğraf yalnız gerektiğinde tek tek okunur.
+   Kopyalar ayrı bir veritabanındadır: asıl kayıtlara dokunulmaz, silinirse kendiliğinden yeniden üretilir.
+   kucuk: { id, inspId, hafif } (hafif = resimsiz fotoğraf kaydı + küçük resim), rapor: { id, blob }. */
+const KUCUK = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('tesis-denetim-onizleme', 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore('kucuk', { keyPath: 'id' }).createIndex('insp', 'inspId');
+      r.result.createObjectStore('rapor', { keyPath: 'id' });
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  // Kopya deposu çalışmasa da uygulama çalışır; yalnız kopyalar her seferinde yeniden üretilir
+  const dene = async (depolar, mod, fn) => {
+    try {
+      const d = await open();
+      return await new Promise((res, rej) => {
+        const t = d.transaction(depolar, mod), q = fn(t);
+        t.oncomplete = () => res(q?.result);
+        t.onerror = t.onabort = () => rej(t.error);
+      });
+    } catch (e) { console.warn('küçük kopya deposu', e); }
+  };
+  return {
+    hepsi: async inspId => await dene('kucuk', 'readonly', t => t.objectStore('kucuk').index('insp').getAll(inspId)) || [],
+    al: async id => (await dene('rapor', 'readonly', t => t.objectStore('rapor').get(id)))?.blob,
+    yaz: (depo, v) => dene(depo, 'readwrite', t => t.objectStore(depo).put(v)),
+    sil: id => dene(['kucuk', 'rapor'], 'readwrite', t => { t.objectStore('kucuk').delete(id); t.objectStore('rapor').delete(id); })
+  };
+})();
+const KUCUK_PX = 240, RAPOR_PX = 1600;   // listedeki küçük resmin kısa kenarı, rapordaki fotoğrafın uzun kenarı
+const BOS_RESIM = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="#d5dae2"/><text x="120" y="135" font-size="40" text-anchor="middle" fill="#5b7271">Foto</text></svg>');
+// Fotoğrafın küçültülmüş hâlini tuvale çizer; oran: (genişlik, yükseklik) -> ölçek
+// createImageBitmap kullanılır çünkü açılmış resmin belleği close() ile hemen boşalır; <img> tarayıcının temizlemesini bekler.
+async function kucult(data, oran) {
+  // fetch(data) kullanılmaz: tarayıcı resmin tamamını taşıyan adresi istek geçmişinde tutup belleği bırakmıyor
+  const v = atob(data.slice(data.indexOf(',') + 1)), u8 = new Uint8Array(v.length);
+  for (let i = 0; i < v.length; i++) u8[i] = v.charCodeAt(i);
+  const blob = new Blob([u8], { type: 'image/jpeg' });
+  let img, url, w, h;
+  try {
+    try { img = await createImageBitmap(blob); w = img.width; h = img.height; }
+    catch { url = URL.createObjectURL(blob); img = await resimYukle(url); w = img.naturalWidth; h = img.naturalHeight; }
+    const r = Math.min(1, oran(w, h)), c = document.createElement('canvas');
+    c.width = Math.round(w * r); c.height = Math.round(h * r);
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+    return { c, w, h };
+  } finally { if (img?.close) img.close(); else if (img) img.src = ''; if (url) URL.revokeObjectURL(url); }
+}
+// Tam kayıttan hafif kayıt üretir (küçük resmiyle) ve saklar
+async function hafiflet(p) {
+  const { data, alt, ham, ...kalan } = p, h = { ...kalan, alt: !!alt, hafif: true, kucuk: BOS_RESIM };
+  try {
+    const k = await kucult(data, (w, y) => KUCUK_PX / Math.min(w, y));
+    h.kucuk = k.c.toDataURL('image/jpeg', 0.75); h.en = k.w; h.boy = k.h; k.c.width = k.c.height = 0;
+    await KUCUK.yaz('kucuk', { id: p.id, inspId: p.inspId, hafif: h });
+  } catch (e) { console.warn('küçük kopya yapılamadı', p.id, e); }
+  return h;
+}
+
 /* ---------- Durum ---------- */
 let cur = null;          // açık denetim
-let curPhotos = {};      // maddeId -> [{id,data}]
+let curPhotos = {};      // maddeId -> [hafif kayıt] (tam resim yok: { id, itemId, kucuk, … }; tamı DB.get('photos', id))
 let filter = 'all';
 let query = '';          // soru arama metni
 let searchOpen = false;  // arama kutusu açık mı (yer kazanmak için varsayılan kapalı)
@@ -214,11 +284,21 @@ function stats(insp) {
   return c;
 }
 
-async function loadPhotos(id) {
-  curPhotos = {};
-  const ps = await DB.photosOf(id);
-  ps.sort((a, b) => a.created - b.created);
-  for (const p of ps) (curPhotos[p.itemId] ||= []).push(p);
+// Denetimin fotoğraflarını hafif hâlleriyle hazırlar; küçük kopyası olmayanlar tek tek okunup üretilir (yarıda kalırsa kaldığı yerden sürer).
+// gecerli(): kullanıcı bu arada başka sayfaya geçtiyse false; o zaman null döner.
+async function loadPhotos(id, gecerli, ilerleme) {
+  const ids = await DB.photoIdsOf(id), bilinen = new Map((await KUCUK.hepsi(id)).map(k => [k.id, k.hafif]));
+  const eksik = ids.filter(x => !bilinen.has(x)), out = {};
+  for (const [k, x] of eksik.entries()) {
+    if (!gecerli()) return null;
+    ilerleme(k, eksik.length);
+    const p = await DB.get('photos', x);
+    if (p) bilinen.set(x, await hafiflet(p));
+  }
+  if (!gecerli()) return null;
+  const ps = ids.map(x => bilinen.get(x)).filter(Boolean).sort((a, b) => a.created - b.created);
+  for (const p of ps) (out[p.itemId] ||= []).push(p);
+  return out;
 }
 
 function setHeader(title, back, actions = '', sub = '') {
@@ -235,7 +315,10 @@ window.addEventListener('hashchange', route);
 const SAYFA_BASLIK = document.title;
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 let listeKonum = null;   // rapora ya da bilgilere gidilince listede kalınan yer { id, tab, y }
+let rotaNo = 0;          // her sayfa geçişinde artar; yarım kalan yükleme eski sayfayı geri getirmesin
 async function route() {
+  const no = ++rotaNo;
+  raporFotoBirak();
   if (cur && $('#progBar')) listeKonum = { id: cur.id, tab, y: window.scrollY };
   await saveNow();
   if (tmTaslak) { tmTaslak = null; AYAR.yenile(); }   // kaydedilmeyen tema önizlemesi kalkar
@@ -261,7 +344,16 @@ async function route() {
     const insp = await DB.get('inspections', p[1]);
     if (!insp) { location.hash = '#/'; return; }
     progs = await DB.all('programs');
-    if (!cur || cur.id !== insp.id) { openNotes.clear(); openSecs.clear(); for (const s of insp.sections) if (isEH(s.liste)) openSecs.add(`${s.liste}|${s.kod}`); filter = 'all'; query = ''; searchOpen = false; tab = null; await loadPhotos(insp.id); }
+    if (no !== rotaNo) return;
+    if (!cur || cur.id !== insp.id) {
+      const ph = await loadPhotos(insp.id, () => no === rotaNo, (k, n) => {
+        if (!k) { setHeader(insp.tesis.ad, progBack(insp)); $('#app').innerHTML = '<div class="card" id="fotoHazir"><h3>Fotoğraflar hazırlanıyor</h3><p></p><p class="muted small">Yalnız ilk açılışta yapılır. Asıl fotoğraflarınız değişmez.</p></div>'; }
+        const el = $('#fotoHazir p'); if (el) el.textContent = `${k} / ${n}`;
+      });
+      if (!ph) return;
+      curPhotos = ph;
+      openNotes.clear(); openSecs.clear(); for (const s of insp.sections) if (isEH(s.liste)) openSecs.add(`${s.liste}|${s.kod}`); filter = 'all'; query = ''; searchOpen = false; tab = null;
+    }
     cur = insp;
     if (p[2] === 'bilgi') return viewInfo(cur);
     if (p[2] === 'rapor') return viewReport();
@@ -741,7 +833,7 @@ function itemHTML(it) {
       <label class="tbtn">📷 Fotoğraf çek<input type="file" accept="image/*" capture="environment" data-photo hidden></label>
       <label class="tbtn">🖼 Galeriden<input type="file" accept="image/*" multiple data-photo hidden></label>
     </div>
-    ${photos.length ? `<div class="thumbs">${photos.map(p => `<img src="${p.data}" data-pid="${p.id}" alt="Fotoğraf">`).join('')}</div>` : ''}
+    ${photos.length ? `<div class="thumbs">${photos.map(p => `<img src="${p.kucuk}" data-pid="${p.id}" alt="Fotoğraf">`).join('')}</div>` : ''}
   </article>`;
 }
 
@@ -756,7 +848,7 @@ function ilvHTML(x, n) {
       <label class="tbtn">🖼 Galeriden<input type="file" accept="image/*" multiple data-ilv-photo hidden></label>
       <button type="button" class="tbtn ilv-del" data-ilv-del>🗑 Sil</button>
     </div>
-    ${photos.length ? `<div class="thumbs">${photos.map(p => `<img src="${p.data}" data-pid="${p.id}" alt="Fotoğraf">`).join('')}</div>` : ''}
+    ${photos.length ? `<div class="thumbs">${photos.map(p => `<img src="${p.kucuk}" data-pid="${p.id}" alt="Fotoğraf">`).join('')}</div>` : ''}
   </article>`;
 }
 function ilvBlockHTML() {
@@ -1149,7 +1241,7 @@ async function fotoYaziYaz(p, bilgi, stamp = p.stamp, ek = {}) {
   if (cizim.length) yeni.ham = p.ham || p.data; else { delete yeni.ham; delete yeni.cizim; }
   await DB.put('photos', yeni);
   const arr = curPhotos[p.itemId] || [], k = arr.findIndex(x => x.id === p.id);
-  if (k >= 0) arr[k] = yeni;
+  if (k >= 0) arr[k] = await hafiflet(yeni);
   return yeni;
 }
 
@@ -1243,8 +1335,10 @@ function ilvDamgaGuncelle(ilvId) {
       const yeni = otoDamga(p);
       if (yeni === p.stamp) continue;
       try {
-        const y = await fotoYaziYaz(p, p.bilgi || '', yeni);
-        $$(`img[data-pid="${p.id}"]`).forEach(img => { img.src = y.data; });
+        const tam = await DB.get('photos', p.id); if (!tam) continue;
+        await fotoYaziYaz(tam, p.bilgi || '', yeni);
+        const h = (curPhotos[ilvId] || []).find(x => x.id === p.id);
+        if (h) $$(`.thumbs img[data-pid="${p.id}"]`).forEach(img => { img.src = h.kucuk; });
       } catch (e) { console.warn('damga yazılamadı', e); }
     }
   });
@@ -1262,7 +1356,7 @@ async function addPhotos(itemId, files) {
       const ph = await compressPhoto(f, stamp);
       const p = { id: uid(), inspId: cur.id, itemId, ...ph, stamp, stampZaman, created: Date.now() };
       await DB.put('photos', p);
-      (curPhotos[itemId] ||= []).push(p);
+      (curPhotos[itemId] ||= []).push(await hafiflet(p));
     } catch (e) { toast('Fotoğraf eklenemedi: ' + (e?.message || 'bilinmeyen hata')); }
   }
   cur.degisti = Date.now();
@@ -1271,14 +1365,11 @@ async function addPhotos(itemId, files) {
 }
 
 let lbPhoto = null;
-function openLightbox(pid) {
-  for (const [itemId, arr] of Object.entries(curPhotos)) {
-    const p = arr.find(x => x.id === pid);
-    if (p) {
-      lbPhoto = { ...p, itemId }; $('#lightbox img').src = p.data;
-      cizimKapat(); lbBilgiModu(false); $('#lightbox').hidden = false; return;
-    }
-  }
+async function openLightbox(pid) {
+  const no = rotaNo, p = await DB.get('photos', pid);
+  if (!p || no !== rotaNo || !cur) return;
+  lbPhoto = p; $('#lightbox img').src = p.data;
+  cizimKapat(); lbBilgiModu(false); $('#lightbox').hidden = false;
 }
 
 function lbBilgiModu(acik) {
@@ -1415,7 +1506,7 @@ function viewReport() {
     });
     return acik ? h + '</table>' : h;
   };
-  const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${curPhotos[id].map(p => `<div class="rfoto"><img src="${p.data}" data-pid="${p.id}" alt="Madde fotoğrafı"></div>`).join('')}</div>` : '';
+  const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${curPhotos[id].map(p => `<div class="rfoto"><img src="${raporUrl.get(p.id) || p.kucuk}"${p.en ? ` width="${p.en}" height="${p.boy}"` : ''} data-pid="${p.id}" alt="Madde fotoğrafı"></div>`).join('')}</div>` : '';
   const kalemRap = i => { const k = ans(i.id).kalem || {}; return `<ul class="ropts rkalem">${i.kalemler.map((n, x) => `<li class="${k[x] || 'bos'}">${k[x] === 'var' ? '✓ Var' : k[x] === 'yok' ? '✗ Yok' : '○ İşaretlenmedi'} – ${esc(n)}</li>`).join('')}</ul>`; };
   const optsHTML = i => i.kalemler ? kalemRap(i) : i.secenekler ? `<ul class="ropts">${i.secenekler.map((o, k) => `<li class="${ans(i.id).secim?.includes(k) ? 'on' : ''}">${ans(i.id).secim?.includes(k) ? '☑' : '☐'} ${k + 1}) ${esc(o)}</li>`).join('')}</ul>` : '';
   // Değerlendirilmemiş maddeler raporda yer almaz; sayımlar ve oranlar yalnız değerlendirilenler üzerinden
@@ -1501,6 +1592,59 @@ function viewReport() {
     <button type="button" class="git-btn" data-git="bas" aria-label="Rapor başına çık">⬆</button>
     <button type="button" class="git-btn sonuc" data-git="sonuc">⬇ Sonuç</button>
   </div>`;
+  raporFotoYukle();
+}
+
+/* Rapor fotoğrafları: sayfa önce küçük kopyalarla açılır, 1600 px kopyalar arkadan tek tek gelir.
+   Yazdırma ve Word, hepsi gelene kadar bekler. Rapordan çıkınca bellek boşaltılır. */
+const raporUrl = new Map();   // fotoğraf id -> blob adresi
+let raporIs = null;           // { no, bitti, sonuc: Promise<tamamlandı mı> }
+function raporFotoBirak() { raporIs = null; for (const u of raporUrl.values()) URL.revokeObjectURL(u); raporUrl.clear(); }
+const raporHazir = () => !!raporIs?.bitti;
+function raporFotoYukle() {
+  const is = raporIs = { bitti: false, k: 0, n: 0 };
+  is.sonuc = (async () => {
+    const imgs = $$('.report .rfoto img').filter(i => !raporUrl.has(i.dataset.pid));
+    is.n = imgs.length;
+    for (const img of imgs) {
+      const id = img.dataset.pid;
+      try {
+        let blob = await KUCUK.al(id);
+        if (!blob) {
+          const p = await DB.get('photos', id); if (raporIs !== is) return false;
+          if (!p) throw new Error('kayıt yok');
+          const { c } = await kucult(p.data, (w, h) => RAPOR_PX / Math.max(w, h));
+          blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)); c.width = c.height = 0;
+          if (!blob) throw new Error('kopya yapılamadı');
+          await KUCUK.yaz('rapor', { id, blob });
+        }
+        if (raporIs !== is) return false;
+        const u = URL.createObjectURL(blob); raporUrl.set(id, u);
+        await new Promise(r => { img.onload = img.onerror = r; img.src = u; });
+      } catch (e) { is.hata = (is.hata || 0) + 1; console.warn('rapor fotoğrafı', id, e); }
+      if (raporIs !== is) return false;
+      is.k++;
+    }
+    return is.bitti = true;
+  })();
+}
+// Rapor fotoğrafları hazır olunca true döner; beklerken ilerlemeyi gösterir. Rapordan çıkılırsa false.
+async function raporBekle() {
+  const is = raporIs; if (!is) return false;
+  if (!is.bitti) {
+    const yaz = () => { if (raporIs === is) toast(`Fotoğraflar hazırlanıyor… ${is.k} / ${is.n}`, 60000); };
+    yaz(); const t = setInterval(yaz, 500);
+    await is.sonuc; clearInterval(t); $('#toast').hidden = true;
+  }
+  if (raporIs !== is) return false;
+  return !is.hata || confirm(`${is.hata} fotoğraf tam boyutuyla hazırlanamadı, raporda bulanık çıkabilir. Devam edilsin mi?`);
+}
+async function raporYazdir() {
+  const bekledi = !raporHazir();
+  await saveNow();
+  if (!(await raporBekle())) return;
+  // Uzun beklemeden sonra iPhone yazdırma ekranını kendiliğinden açtırmayabilir; düğmeyle açılır
+  if (bekledi) toast('Rapor yazdırmaya hazır.', 120000, ['Yazdır', () => window.print()]); else window.print();
 }
 
 // Rapor sayfasını Word dosyasına çevirir (word.js)
@@ -1510,6 +1654,7 @@ async function raporWord() {
   wordSuruyor = true;
   try {
     await saveNow(); tutanakYenile();
+    if (!(await raporBekle())) return;
     const n = $$('.report .rfoto img').length;
     toast('Word dosyası hazırlanıyor…', 60000);
     const file = await WORD.olustur($('.report'), { ad: document.title + '.docx', fotoOran: Math.min(300, Math.max(20, +AYAR.get().pdfFoto || 100)) / 100, ilerleme: k => { $('#toast').textContent = `Word dosyası hazırlanıyor… ${k} / ${n} fotoğraf`; } });
@@ -1800,7 +1945,7 @@ async function importFile(file, coklu) {
     const exists = await DB.get('inspections', d.inspection.id);
     const copte = await DB.get('cop', 'd-' + d.inspection.id);   // silinmiş hâli bekliyorsa yerini yedek alır
     if (exists && !confirm(`“${exists.tesis.ad}” denetimi bu cihazda zaten var. Yedekteki haliyle değiştirilsin mi?`)) return;
-    if (exists) for (const p of await DB.photosOf(exists.id)) await DB.del('photos', p.id);
+    if (exists) for (const pid of await DB.photoIdsOf(exists.id)) await DB.del('photos', pid);
     else if (copte) await copSil(copte);
     d.inspection.yedek = Date.now();   // elde yedek dosyası var
     // Yedekte programı varsa ve bu cihazda yoksa program da eklenir
@@ -1829,7 +1974,7 @@ async function copDenetim(insp) {
   await DB.put('cop', { id: 'd-' + insp.id, tur: 'denetim', silindi: Date.now(), ad: insp.tesis.ad, kayit: insp, program: insp.programId ? await DB.get('programs', insp.programId) : undefined });
   await DB.del('inspections', insp.id);
 }
-async function copFoto(p) {
+async function copFoto(p) {   // p: tam kayıt
   const ilv = isIlv(p.itemId) ? findIlv(p.itemId) : null, it = ilv ? null : allItems(cur).find(i => i.id === p.itemId);
   await DB.put('cop', { id: 'f-' + p.id, tur: 'foto', silindi: Date.now(), ad: `${cur.tesis.ad} • ${ilv ? ilvEtiket(ilv) : it ? 'Md. ' + it.no : 'Fotoğraf'}`, kayit: p });
   await DB.del('photos', p.id);
@@ -1947,10 +2092,10 @@ document.addEventListener('click', async e => {
   }
   if (t.closest('[data-ilv-del]') && ilvEl) {
     const f = findIlv(ilvEl.dataset.ilv); if (!f) return;
-    const ph = curPhotos[f.x.id] || [];
+    const ph = [...(curPhotos[f.x.id] || [])];
     const bos = !f.x.baslik?.trim() && !f.x.note?.trim() && !f.x.status && !ph.length;
     if (!bos && !confirm(`İlave husus ${f.i + 1}${ph.length ? ` ve ${ph.length} fotoğrafı` : ''} silinsin mi?\n\n30 gün “Son silinenler”de kalır.`)) return;
-    if (!bos) await DB.put('cop', { id: 'i-' + f.x.id, tur: 'ilave', silindi: Date.now(), ad: `${cur.tesis.ad} • ${ilvEtiket(f)}`, kayit: f.x, liste: f.l, inspId: cur.id, fotolar: ph });
+    if (!bos) await DB.put('cop', { id: 'i-' + f.x.id, tur: 'ilave', silindi: Date.now(), ad: `${cur.tesis.ad} • ${ilvEtiket(f)}`, kayit: f.x, liste: f.l, inspId: cur.id, fotolar: (await Promise.all(ph.map(p => DB.get('photos', p.id)))).filter(Boolean) });
     for (const p of ph) await DB.del('photos', p.id);
     delete curPhotos[f.x.id];
     cur.ilave[f.l].splice(f.i, 1);
@@ -2060,12 +2205,12 @@ document.addEventListener('click', async e => {
   if (t.id === 'lightbox' && $('#lightbox').matches('.editing, .ciziyor')) return;
   if (lb || t.id === 'lightbox') {
     if (lb?.dataset.lb === 'del' && lbPhoto && confirm('Bu fotoğraf silinsin mi?\n\n30 gün “Son silinenler”de kalır.')) {
-      await copFoto(curPhotos[lbPhoto.itemId].find(p => p.id === lbPhoto.id));
+      await copFoto(await DB.get('photos', lbPhoto.id));
       cur.degisti = Date.now();
       curPhotos[lbPhoto.itemId] = curPhotos[lbPhoto.itemId].filter(p => p.id !== lbPhoto.id);
       fotoYenile(lbPhoto.itemId);
     }
-    $('#lightbox').hidden = true; lbPhoto = null;
+    $('#lightbox').hidden = true; lbPhoto = null; $('#lightbox img').removeAttribute('src');
     return;
   }
 
@@ -2105,7 +2250,7 @@ document.addEventListener('click', async e => {
   const del = t.closest('[data-delete]');
   if (del) return deleteInspection(del.dataset.delete);
   if (t.closest('[data-act="word"]')) return raporWord();
-  if (t.closest('[data-act="print"]')) { await saveNow(); window.print(); }
+  if (t.closest('[data-act="print"]')) return raporYazdir();
   const tli = t.closest('.tutanak li');
   if (t.closest('[data-act="tt-copy"]')) return tutanakKopyala();
   if (tli && t.closest('[data-act="tt-ed"]')) return tutanakDuzenle(tli);
