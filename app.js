@@ -1245,9 +1245,12 @@ async function fotoYaziYaz(p, bilgi, stamp = p.stamp, ek = {}) {
   return yeni;
 }
 
-/* Fotoğrafa daire / ok çizme: p.cizim = [{ t: 'daire'|'ok', r: renk, x1, y1, x2, y2 }] (0-1 arası, resme göre oran).
+/* Fotoğrafa daire / kare / ok çizme: p.cizim = [{ t: 'daire'|'kare'|'ok', r: renk, x1, y1, x2, y2 }] (0-1 arası, resme göre oran).
    Çizimsiz hâli p.ham'da kalır; çizim sonradan geri alınabilir ya da tümü silinebilir. */
-const CIZIM_RENK = { kirmizi: '#e53935', sari: '#ffd600' };
+// Anahtarlar kayıtlı çizimlerde durur; değiştirme, yalnız yeni renk ekle
+const CIZIM_RENK = { kirmizi: '#e53935', turuncu: '#fb8c00', sari: '#ffd600', yesil: '#43a047', mavi: '#1e88e5', mor: '#8e24aa', beyaz: '#ffffff', siyah: '#111111' };
+const CIZIM_RENK_AD = { kirmizi: 'Kırmızı', turuncu: 'Turuncu', sari: 'Sarı', yesil: 'Yeşil', mavi: 'Mavi', mor: 'Mor', beyaz: 'Beyaz', siyah: 'Siyah' };
+$('#czPalet').innerHTML = Object.entries(CIZIM_RENK).map(([k, r]) => `<button type="button" class="cz-renk" data-cz-renk="${k}" style="background:${r}" aria-label="${CIZIM_RENK_AD[k]}" title="${CIZIM_RENK_AD[k]}"></button>`).join('');
 function cizimCiz(g, w, h, sekiller) {
   const k = Math.max(3, Math.max(w, h) / 160);
   g.save(); g.lineCap = g.lineJoin = 'round';
@@ -1255,13 +1258,14 @@ function cizimCiz(g, w, h, sekiller) {
     const x1 = s.x1 * w, y1 = s.y1 * h, x2 = s.x2 * w, y2 = s.y2 * h;
     g.beginPath();
     if (s.t === 'daire') g.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, 2 * Math.PI);
+    else if (s.t === 'kare') g.rect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
     else {
       const a = Math.atan2(y2 - y1, x2 - x1), u = Math.min(k * 6, Math.hypot(x2 - x1, y2 - y1) * 0.5);
       g.moveTo(x1, y1); g.lineTo(x2, y2);
       for (const d of [0.5, -0.5]) { g.moveTo(x2, y2); g.lineTo(x2 - u * Math.cos(a + d), y2 - u * Math.sin(a + d)); }
     }
-    // Koyu ince kenar: açık zeminde de görünsün
-    g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = k * 1.5; g.stroke();
+    // İnce kenar: her zeminde görünsün (siyah çizimde açık, diğerlerinde koyu)
+    g.strokeStyle = s.r === 'siyah' ? 'rgba(255,255,255,.6)' : 'rgba(0,0,0,.45)'; g.lineWidth = k * 1.5; g.stroke();
     g.strokeStyle = CIZIM_RENK[s.r] || CIZIM_RENK.kirmizi; g.lineWidth = k; g.stroke();
   }
   g.restore();

@@ -507,8 +507,8 @@ main:has(.bos-git:not([hidden])){padding-bottom:calc(84px + env(safe-area-inset-
 .lb-ciz [data-cz-arac]{min-height:40px}
 .lb-ciz [aria-pressed="true"]{outline:3px solid var(--accent);outline-offset:1px}
 .lb-ciz button:disabled{opacity:.45}
-.cz-renk{width:40px;height:40px;border-radius:50%;border:2px solid #fff;background:#e53935;cursor:pointer}
-.cz-renk.sari{background:#ffd600}
+.cz-palet{gap:8px}
+.cz-renk{width:34px;height:34px;padding:0;border-radius:50%;border:2px solid #fff;cursor:pointer}
 
 /* Denetim takibi (sw v44) */
 .tk-ust{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 12px 10px}
