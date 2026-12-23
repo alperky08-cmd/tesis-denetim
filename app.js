@@ -1253,7 +1253,7 @@ const CIZIM_RENK_AD = { kirmizi: 'Kırmızı', turuncu: 'Turuncu', sari: 'Sarı'
 $('#czPalet').innerHTML = Object.entries(CIZIM_RENK).map(([k, r]) => `<button type="button" class="cz-renk" data-cz-renk="${k}" style="background:${r}" aria-label="${CIZIM_RENK_AD[k]}" title="${CIZIM_RENK_AD[k]}"></button>`).join('');
 // Metnin (s.m) resimdeki yeri: x1, y1 sol üst köşe; uzun metin satırlara bölünür, kutu resmin dışına taşmaz
 function metinKutu(g, w, h, s) {
-  const fs = Math.max(14, Math.round(Math.max(w, h) / 24)), lh = fs * 1.2;
+  const fs = Math.max(14, Math.round(Math.max(w, h) / 28)), lh = fs * 1.2;
   g.font = `700 ${fs}px system-ui, sans-serif`;
   const satir = satirlaraBol(g, s.m || 'Metin…', w * 0.92, 8);
   const en = Math.max(...satir.map(l => g.measureText(l).width)), boy = satir.length * lh, sinir = (v, m) => Math.max(0, Math.min(v, m));
@@ -1306,18 +1306,26 @@ function cizimTazele() {
   for (const b of $$('[data-cz-renk]')) b.setAttribute('aria-pressed', b.dataset.czRenk === cz.renk);
   $('[data-cz="geri"]').disabled = !cz.sekiller.length;
   const metin = cz.arac === 'metin';
-  $('#czMetin').hidden = !metin; $('#czMetin').disabled = !cz.metin;   // yeri baştan ayrılır: dokununca açılsaydı fotoğraf parmağın altından kayardı
-  $('#czIpucu').textContent = !metin ? 'Parmağınızı sürükleyerek çizin.' : cz.metin ? 'Metni sürükleyerek taşıyabilirsiniz. Yeni metin için başka yere dokunun.' : 'Metnin geleceği yere dokunun.';
+  $('#czMetin').hidden = !metin;
+  $('#czIpucu').textContent = !metin ? 'Parmağınızı sürükleyerek çizin.' : 'Yazıyı sürükleyin ya da gelmesini istediğiniz yere dokunun. Yeni metin için “T Metin”e yeniden basın.';
 }
 // Metin düzenlemeyi bitirir; boş bırakılan metin silinir
 function metinBirak() {
   if (cz.metin && !cz.metin.m?.trim()) cz.sekiller = cz.sekiller.filter(s => s !== cz.metin);
   cz.metin = null; $('#czMetin').value = '';
 }
-// Metin aracıyla dokunma: metnin üstündeyse onu seçer (sürüklenebilir), boş yerdeyse oraya yeni metin koyar
+// Yeni metin: fotoğrafın ortasına konur ve klavye açılır. Düğmeye basınca çağrılır, çünkü iPhone klavyeyi en güvenilir düğme dokunuşunda açar.
+function metinYeni() {
+  metinBirak();
+  cz.sekiller.push(cz.metin = { t: 'metin', r: cz.renk, x1: 0.35, y1: 0.45, m: '' });
+  cizimTazele(); $('#czMetin').focus({ preventScroll: true });
+}
+// Metin aracıyla fotoğrafa dokunma: başka bir metnin üstündeyse onu seçer, boş yerdeyse düzenlenen metni oraya taşır
 function metinDokun(x, y) {
   const c = $('#lb-tuval'), g = c.getContext('2d'), pay = Math.max(c.width, c.height) * 0.015;
-  let s = [...cz.sekiller].reverse().find(s => { if (s.t !== 'metin') return false; const m = metinKutu(g, c.width, c.height, s), px = x * c.width, py = y * c.height; return px > m.x - pay && px < m.x + m.en + pay && py > m.y - pay && py < m.y + m.boy + pay; });
+  const ust = [...cz.sekiller].reverse().filter(s => { if (s.t !== 'metin') return false; const m = metinKutu(g, c.width, c.height, s), px = x * c.width, py = y * c.height; return px > m.x - pay && px < m.x + m.en + pay && py > m.y - pay && py < m.y + m.boy + pay; });
+  let s = ust.find(s => s.m) || ust[0];   // yazılmamış metin, altındaki yazılı metnin seçilmesini engellemesin
+  if (!s && cz.metin) { s = cz.metin; s.x1 = x; s.y1 = y; }
   if (s !== cz.metin) metinBirak();
   if (!s) cz.sekiller.push(s = { t: 'metin', r: cz.renk, x1: x, y1: y, m: '' });
   const m = metinKutu(g, c.width, c.height, s);
@@ -1343,9 +1351,11 @@ function cizimKonum(e) { const k = $('#lb-tuval').getBoundingClientRect(), o = v
       return cizimTazele();
     }
     if (!cz?.yeni || e.pointerId !== cz.pid) return; [cz.yeni.x2, cz.yeni.y2] = cizimKonum(e); cizimTazele(); });
-  // Klavye iPhone'da yalnız dokunma (click) sırasında açılabilir
-  c.addEventListener('click', () => { if (cz?.img && cz.arac === 'metin' && cz.metin && !cz.metin.m) $('#czMetin').focus(); });
-  $('#czMetin').addEventListener('input', e => { if (cz?.metin) { cz.metin.m = e.target.value; cizimTazele(); } });
+  // iPhone klavyeyi yalnız dokunma bitince (touchend / click) açtırır
+  for (const o of ['touchend', 'click']) c.addEventListener(o, () => { if (cz?.img && cz.arac === 'metin' && cz.metin && !cz.metin.m) $('#czMetin').focus({ preventScroll: true }); });
+  // Çizerken alttaki sayfa kaymasın: iPhone sabit pencerenin arkasındaki sayfayı da kaydırabiliyor
+  $('#lightbox').addEventListener('touchmove', e => { const l = $('#lightbox'); if (e.target === c || (!e.target.matches('input, textarea') && l.scrollHeight <= l.clientHeight)) e.preventDefault(); }, { passive: false });
+  $('#czMetin').addEventListener('input', e => { if (!cz?.img) return; if (!cz.metin) cz.sekiller.push(cz.metin = { t: 'metin', r: cz.renk, x1: 0.35, y1: 0.45 }); cz.metin.m = e.target.value; cizimTazele(); });
   $('#czMetin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
   const bitir = e => {
     if (cz?.tut && e.pointerId === cz.pid) { cz.tut = null; return; }
@@ -1358,7 +1368,7 @@ function cizimKonum(e) { const k = $('#lb-tuval').getBoundingClientRect(), o = v
   c.addEventListener('pointerup', bitir); c.addEventListener('pointercancel', bitir);
 }
 async function cizimTikla(b) {
-  if (b.dataset.czArac) { metinBirak(); cz.arac = b.dataset.czArac; return cizimTazele(); }
+  if (b.dataset.czArac) { cz.arac = b.dataset.czArac; if (cz.arac === 'metin') return metinYeni(); metinBirak(); return cizimTazele(); }
   if (b.dataset.czRenk) { cz.renk = b.dataset.czRenk; if (cz.metin) cz.metin.r = cz.renk; return cizimTazele(); }
   if (b.dataset.cz === 'geri') { if (cz.sekiller.pop() === cz.metin) { cz.metin = null; $('#czMetin').value = ''; } return cizimTazele(); }
   if (b.dataset.cz === 'iptal') return cizimKapat();
