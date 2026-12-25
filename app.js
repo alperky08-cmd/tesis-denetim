@@ -163,7 +163,7 @@ const ehOf = (insp, l) => l === EH ? insp?.eksikHusus : insp?.ehDiger?.[l];
 const ehLists = insp => inspLists(insp).filter(isEH);
 const ehOnly = insp => ehLists(insp).length > 0 && inspLists(insp).every(isEH);
 const ehKod = l => l === EH ? 'eh' : 'eh' + l.slice(EH.length + 1);
-const ehYeniListe = insp => { const v = inspLists(insp); if (!v.includes(EH)) return EH; let n = 2; while (v.includes(`${EH}-${n}`)) n++; return `${EH}-${n}`; };
+const ehYeniListe = insp => { const v = [...inspLists(insp), ...Object.keys(insp.kapali || {})]; if (!v.includes(EH)) return EH; let n = 2; while (v.includes(`${EH}-${n}`)) n++; return `${EH}-${n}`; };
 function ehInfo(id) {
   const e = cur && ehOf(cur, id), cok = cur && ehLists(cur).length > 1;
   return { id, ad: e ? `Eksik husus denetimi (${ehRef(e)})` : EH_INFO.ad, kisaAd: cok && e?.tarih ? `Eksik h. ${e.tarih}` : EH_INFO.kisaAd };
@@ -911,11 +911,11 @@ function viewChecklist() {
   const tabsHTML = `<div class="tabs" role="tablist">${lists.map(id => `
     <div class="tab" data-tabw="${id}">
       <button type="button" class="tab-main" role="tab" data-tab="${id}" title="${esc(listInfo(id).ad)}"><span class="tn">${esc(listShort(id))}${levelShort(cur, id) ? ` · ${esc(levelShort(cur, id))}` : ''}</span><span class="tc" data-tc="${id}"></span></button>
-      ${canClose && !isEH(id) && !isOZ(id) ? `<button type="button" class="tab-x" data-close="${id}" aria-label="${esc(listShort(id))} sekmesini kapat" title="Sekmeyi kapat">×</button>` : ''}
+      ${canClose ? `<button type="button" class="tab-x" data-close="${id}" aria-label="${esc(listShort(id))} sekmesini kapat" title="Sekmeyi kapat">×</button>` : ''}
     </div>`).join('')}
     <button type="button" class="tab add" data-addmenu aria-expanded="false"><span class="tn">+ Sekme ekle</span></button>
   </div>
-  <div class="addmenu" id="addMenu" hidden>${closed.map(c => `<button type="button" data-addlist="${c.id}"><b>+ ${esc(c.kisaAd || c.ad)}</b><span>${esc(c.ad)}</span></button>`).join('')}<a href="#/ehd/${cur.id}"><b>+ Eksik husus raporu</b><span>Önceki bir denetim raporunu Word'den yükleyip ayrı sekme olarak ekleyin</span></a><a href="#/ozeld/${cur.id}"><b>+ Özel liste</b><span>Kendi metninizi Word'den, yapıştırarak ya da elle ekleyin; maddelere bölünsün</span></a></div>`;
+  <div class="addmenu" id="addMenu" hidden>${closed.map(c => `<button type="button" data-addlist="${c.id}"><b>+ ${esc(c.kisaAd || c.ad)}</b><span>${esc(c.ad)}</span></button>`).join('')}${ozKapaliHTML(cur)}<a href="#/ehd/${cur.id}"><b>+ Eksik husus raporu</b><span>Önceki bir denetim raporunu Word'den yükleyip ayrı sekme olarak ekleyin</span></a><a href="#/ozeld/${cur.id}"><b>+ Özel liste</b><span>Kendi metninizi Word'den, yapıştırarak ya da elle ekleyin; maddelere bölünsün</span></a></div>`;
   setHeader(cur.tesis.ad, progBack(cur),
     `<button type="button" class="hbtn ico ${query ? 'act' : ''}" id="qToggle" aria-label="Soru ara" aria-expanded="${searchOpen || !!query}" title="Soru ara"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/></svg></button><a class="hbtn" href="#/d/${cur.id}/kapasite">Kapasite</a><a class="hbtn" href="#/d/${cur.id}/bilgi">Bilgiler</a><a class="hbtn" href="#/d/${cur.id}/rapor">Rapor</a>`,
     `<div class="prog-wrap">
@@ -1767,11 +1767,8 @@ function ehKart(d, k) {
     </div>
     <div class="eh-ref small muted">Denetimde ve raporda şöyle geçecek: “<span data-eh-ref>${esc(ehRef(d))}</span>nda tespit edilen eksiklikler”</div>
     <label>Maddeler <span class="muted small">(${d.items.length})</span></label>
-    <div class="eh-maddeler">${d.items.map((it, i) => `<div class="eh-m" data-i="${i}">
-      <input class="eh-no" data-eh-f="no" value="${esc(it.no)}" aria-label="Madde no" placeholder="No">
-      <div class="eh-tx">${it.ust != null ? `<input class="eh-ust" data-eh-f="ust" value="${esc(it.ust)}" placeholder="Giriş (ör. Tesiste)" aria-label="Giriş">` : ''}<textarea data-eh-f="text" rows="3" placeholder="Eksiklik metni">${esc(it.text)}</textarea></div>
-      <div class="eh-b">${i ? '<button type="button" class="tbtn" data-eh="birlestir" title="Üstteki maddeyle birleştir" aria-label="Üstteki maddeyle birleştir">⤒</button>' : ''}<button type="button" class="tbtn" data-eh="sil" title="Maddeyi sil" aria-label="Maddeyi sil">🗑</button></div>
-    </div>`).join('')}</div>
+    ${OZ_IPUCU}
+    <div class="eh-maddeler">${d.items.map((it, i) => ozSatir(it, i, 'eh')).join('')}</div>
     <button type="button" class="btn sm" data-eh="ekle">+ Madde ekle</button>
   </div>`;
 }
@@ -1833,7 +1830,7 @@ async function ehDosyalar(files) {
 }
 function ehAlan(t) {
   const kart = t.closest('.eh-kart'), d = ehTaslak[+kart.dataset.k], f = t.dataset.ehF;
-  const m = t.closest('.eh-m');
+  const m = t.closest('.oz-m');
   if (m) d.items[+m.dataset.i][f] = t.value;
   else d[f] = t.value;
   if (f === 'tarih' || f === 'sayi') $('[data-eh-ref]', kart).textContent = ehRef(d);
@@ -1841,7 +1838,7 @@ function ehAlan(t) {
 }
 async function ehTikla(b) {
   const act = b.dataset.eh, kart = b.closest('.eh-kart'), d = kart && ehTaslak[+kart.dataset.k];
-  const i = +b.closest('.eh-m')?.dataset.i;
+  const m = b.closest('.oz-m'), i = m ? +m.dataset.i : -1;
   if (act === 'yapistir') { const y = $('#ehYapistir'); y.hidden = !y.hidden; if (!y.hidden) $('#ehMetin').focus(); return; }
   if (act === 'yapistir-al') {
     const v = $('#ehMetin').value.trim(); if (!v) return toast('Önce metni yapıştırın.');
@@ -1852,12 +1849,13 @@ async function ehTikla(b) {
   if (act === 'elle') { ehTaslak.push({ dosya: '', ad: '', sinif: '', tarih: '', sayi: '', items: [{ no: '1', text: '' }] }); ehCiz(); $$('.eh-kart').at(-1)?.scrollIntoView({ behavior: 'smooth' }); return; }
   if (act === 'olustur') return ehOlustur();
   if (!d) return;
+  let odak = -1;
   if (act === 'cikar') { if (!confirm(`“${d.ad || d.dosya || 'Bu denetim'}” listeden çıkarılsın mı?`)) return; ehTaslak.splice(+kart.dataset.k, 1); ehTaslak.forEach(x => delete x.birlestir); }
   else if (act === 'ekle') { const s = d.items.at(-1); d.items.push({ no: s && /^\d+$/.test(s.no) ? String(+s.no + 1) : '', text: '' }); }
-  else if (act === 'sil') { d.items.splice(i, 1); if (!d.items.length) d.items.push(ehBosMadde()); }
-  else if (act === 'birlestir') { const u = d.items[i - 1]; u.text = [u.text, d.items[i].text].filter(x => x.trim()).join(' '); d.items.splice(i, 1); }
+  else { odak = ozMaddeIslem(d.items, act, i, m); if (odak === false) return; }
   const y = window.scrollY; ehCiz(); window.scrollTo(0, y);
   if (act === 'ekle') $$('textarea', $(`.eh-kart[data-k="${kart.dataset.k}"]`)).at(-1)?.focus();
+  else if (odak >= 0) $(`.eh-kart[data-k="${kart.dataset.k}"] .oz-m[data-i="${odak}"] textarea`)?.focus();
 }
 // Taslaktan sekme (bölüm) üretir; madde kimlikleri sekmeye göre ayrı (eh-1, eh2-1…)
 function ehSekme(insp, d) {
@@ -2072,7 +2070,7 @@ let copListe = [];
 async function viewSilinenler() {
   setHeader('Son silinenler', '#/');
   copListe = (await DB.all('cop')).sort((a, b) => b.silindi - a.silindi);
-  const TUR = { denetim: 'Denetim', foto: 'Fotoğraf', ilave: 'İlave husus', madde: 'Özel madde' };
+  const TUR = { denetim: 'Denetim', foto: 'Fotoğraf', ilave: 'İlave husus', madde: 'Madde' };
   $('#app').innerHTML = `<p class="small muted" style="margin:2px 2px 12px">Silinen denetim, fotoğraf, ilave husus ve ozel maddeler burada 30 gün bekler, sonra kendiliğinden kalıcı olarak silinir.</p>
     ${copListe.map(c => { const kalan = Math.max(1, Math.ceil(COP_GUN - (Date.now() - c.silindi) / GUN));
       return `<div class="card cop">${c.tur === 'foto' ? `<img src="${c.kayit.data}" alt="Silinen fotoğraf">` : ''}
@@ -2200,6 +2198,7 @@ document.addEventListener('click', async e => {
   if (xb && cur) {
     const id = xb.dataset.close, lists = inspLists(cur);
     if (lists.length < 2) return;
+    if (isEH(id) || isOZ(id)) return ozSekmeKapat(id);
     if (!setLists(lists.filter(l => l !== id))) return;
     if (tab === id) tab = null;
     await saveNow(); viewChecklist();
