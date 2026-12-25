@@ -89,7 +89,7 @@
     return bloklar(el, bicimle(el, b), c);
   }
   function oranlar(t, n) {
-    const o = t.classList.contains('all') ? [8, 74, 18] : t.classList.contains('kv') ? [34, 66] : t.classList.contains('sum') ? [64, 18, 18] : t.classList.contains('lsum') ? [44, 14, 14, 14, 14] : Array(n).fill(100 / n);
+    const o = t.classList.contains('all') ? [8, 74, 18] : t.classList.contains('kv') ? [34, 66] : t.classList.contains('sum') ? [64, 18, 18] : t.classList.contains('lsum') ? [44, 14, 14, 14, 14] : t.classList.contains('kapr') ? [38, 34, 28] : Array(n).fill(100 / n);
     return o.map(v => Math.round(GENISLIK * v / 100));
   }
   async function tablo(t, c) {

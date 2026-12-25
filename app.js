@@ -359,6 +359,7 @@ async function route() {
     }
     cur = insp;
     if (p[2] === 'bilgi') return viewInfo(cur);
+    if (p[2] === 'kapasite') return viewKapasite(cur);
     if (p[2] === 'rapor') return viewReport();
     viewChecklist();
     if (listeKonum?.id === cur.id && listeKonum.tab === tab) window.scrollTo(0, listeKonum.y);
@@ -916,7 +917,7 @@ function viewChecklist() {
   </div>
   <div class="addmenu" id="addMenu" hidden>${closed.map(c => `<button type="button" data-addlist="${c.id}"><b>+ ${esc(c.kisaAd || c.ad)}</b><span>${esc(c.ad)}</span></button>`).join('')}<a href="#/ehd/${cur.id}"><b>+ Eksik husus raporu</b><span>Önceki bir denetim raporunu Word'den yükleyip ayrı sekme olarak ekleyin</span></a><a href="#/ozeld/${cur.id}"><b>+ Özel liste</b><span>Kendi metninizi Word'den, yapıştırarak ya da elle ekleyin; maddelere bölünsün</span></a></div>`;
   setHeader(cur.tesis.ad, progBack(cur),
-    `<button type="button" class="hbtn ico ${query ? 'act' : ''}" id="qToggle" aria-label="Soru ara" aria-expanded="${searchOpen || !!query}" title="Soru ara"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/></svg></button><a class="hbtn" href="#/d/${cur.id}/bilgi">Bilgiler</a><a class="hbtn" href="#/d/${cur.id}/rapor">Rapor</a>`,
+    `<button type="button" class="hbtn ico ${query ? 'act' : ''}" id="qToggle" aria-label="Soru ara" aria-expanded="${searchOpen || !!query}" title="Soru ara"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/></svg></button><a class="hbtn" href="#/d/${cur.id}/kapasite">Kapasite</a><a class="hbtn" href="#/d/${cur.id}/bilgi">Bilgiler</a><a class="hbtn" href="#/d/${cur.id}/rapor">Rapor</a>`,
     `<div class="prog-wrap">
        <div class="prog"><span id="progBar"></span></div>
        <div class="prog-txt"><span id="progTxt"></span><span id="progSum"></span></div>
@@ -1610,6 +1611,7 @@ function viewReport() {
          ['Adres', t.adres], ['İşletme yetkilisi', t.yetkili], ['Yetkili iletişim bilgileri', t.yetkiliIletisim], ['Denetim tarihi', fmtDate(cur.tarih)], ['Denetim nedeni', cur.neden], [ehLists(cur).length > 1 ? 'Önceki denetim raporları' : 'Önceki denetim raporu', ehLists(cur).map(l => { const e = ehOf(cur, l) || {}; return `${e.tarih} tarihli ve ${e.sayi} sayılı`; }).join('\n')], ['Diğer açıklamalar', (cur.denetciler || '').trim()]]
         .filter(([, v]) => v).map(([k, v]) => `<tr><td>${k}</td><td style="white-space:pre-line">${esc(v)}</td></tr>`).join('')}
     </table>
+    ${kapRaporHTML(cur)}
 
     <h2>2. ${ehOnly(cur) ? 'Giderilmediği tespit edilen eksiklikler' : 'Tespit edilen eksiklikler'}</h2>
     <div id="tutanak">${tutanakHTML()}</div>

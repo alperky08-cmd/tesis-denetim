@@ -559,3 +559,28 @@ html:has(.lightbox:not([hidden])){overflow:hidden}
 .oz-ed{width:100%}
 .oz-ed .row{margin-top:8px}
 .oz-ekle{margin:4px 0 8px}
+
+/* Kapasite karşılaştırma */
+.kap{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--card);margin-bottom:10px}
+.kap-h,.kap-s{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:6px 8px;padding:8px}
+.kap-h{background:var(--brand);color:#fff;font-weight:700;font-size:calc(13px*var(--yazi,1))}
+.kap-s{border-top:1px solid var(--line);align-items:start}
+.kap-s textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 9px;font-size:calc(16px*var(--yazi,1));line-height:1.35;resize:none;overflow:hidden}
+.kap-b,.kap-f{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.kap-s .tbtn{white-space:nowrap;padding:6px 8px}
+.kf{font-size:calc(13px*var(--yazi,1));font-weight:700;border-radius:7px;padding:4px 9px}
+.kf-art,.kf-ilv{color:var(--ot-t)}.kf-az,.kf-kal{color:var(--no-t)}.kf-ayni{color:var(--ok-t)}.kf-deg{color:var(--ot-t)}
+.kf.kf-art,.kf.kf-ilv,.kf.kf-deg{background:var(--ot-bg)}.kf.kf-az,.kf.kf-kal{background:var(--no-bg)}.kf.kf-ayni{background:var(--ok-bg)}
+.kf.kf-uyari{color:var(--muted);font-weight:400;padding:2px 0}
+.kap-ek{margin-bottom:4px}
+.kapr{table-layout:fixed}
+.kapr th:first-child{width:36%}.kapr th:last-child{width:33%}
+.kapr td{overflow-wrap:anywhere}
+@media print{.kapr tr{break-inside:avoid;page-break-inside:avoid}}
+/* Denetim ekranında dört düğme var; dar ekranda tesis adı kendi satırına iner ki okunabilsin */
+.top{container-type:inline-size}
+@container (max-width:560px){
+  .top-row:has(#hact>:nth-child(4)){flex-wrap:wrap;row-gap:6px}
+  .top-row:has(#hact>:nth-child(4)) h1{order:3;flex:0 0 100%}
+  .top-row:has(#hact>:nth-child(4)) #hact{margin-left:auto}
+}
