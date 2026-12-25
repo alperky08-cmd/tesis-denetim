@@ -150,6 +150,7 @@ const secOpenKey = k => `${tab}|${k}`;
 const secListOf = (insp, s) => s.liste || insp.checklistId || CHECKLISTS[0].id;
 const secKey = s => s.kod ?? String(s.madde);
 const secLabel = s => s.etiket || `Madde ${s.madde}`;
+const secTitle = s => isOZ(s.liste) ? s.baslik : `${secLabel(s)} – ${s.baslik}`;
 const noLabel = no => /^T/.test(no) ? `Tebliğ Md. ${no.slice(1)}` : /^E\./.test(no) ? `Evrak ${no.slice(2)}` : `Madde ${no}`;
 // Eksik husus denetimi: önceki denetim raporundan yüklenen, yalnız o denetime özel sekme
 const EH = 'eksik-husus';
@@ -167,7 +168,7 @@ function ehInfo(id) {
   const e = cur && ehOf(cur, id), cok = cur && ehLists(cur).length > 1;
   return { id, ad: e ? `Eksik husus denetimi (${ehRef(e)})` : EH_INFO.ad, kisaAd: cok && e?.tarih ? `Eksik h. ${e.tarih}` : EH_INFO.kisaAd };
 }
-const listInfo = id => CHECKLISTS.find(c => c.id === id) || (isEH(id) ? ehInfo(id) : { id, ad: id, kisaAd: id });
+const listInfo = id => CHECKLISTS.find(c => c.id === id) || (isEH(id) ? ehInfo(id) : isOZ(id) ? ozInfo(id) : { id, ad: id, kisaAd: id });
 const listShort = id => { const c = listInfo(id); return c.kisaAd || c.ad; };
 function inspLists(insp) {
   const out = [];
@@ -331,6 +332,8 @@ async function route() {
   if (p[0] === 'yeni') { cur = null; progs = await DB.all('programs'); return viewInfo(null, p[1], p[2]); }
   if (p[0] === 'eh') { cur = null; progs = await DB.all('programs'); return viewEksik(p[1]); }
   if (p[0] === 'ehd' && p[1]) { cur = null; progs = await DB.all('programs'); const h = await DB.get('inspections', p[1]); if (!h) { location.hash = '#/'; return; } return viewEksik(h.programId, h); }
+  if (p[0] === 'ozel') { cur = null; progs = await DB.all('programs'); return viewOzel(p[1]); }
+  if (p[0] === 'ozeld' && p[1]) { cur = null; progs = await DB.all('programs'); const h = await DB.get('inspections', p[1]); if (!h) { location.hash = '#/'; return; } return viewOzel(h.programId, h); }
   if (p[0] === 'p' && p[1]) {
     cur = null; progs = await DB.all('programs');
     if (p[1] === 'yeni') return viewProgForm(null);
@@ -352,10 +355,11 @@ async function route() {
       });
       if (!ph) return;
       curPhotos = ph;
-      openNotes.clear(); openSecs.clear(); for (const s of insp.sections) if (isEH(s.liste)) openSecs.add(`${s.liste}|${s.kod}`); filter = 'all'; query = ''; searchOpen = false; tab = null;
+      openNotes.clear(); openSecs.clear(); for (const s of insp.sections) if (isEH(s.liste) || isOZ(s.liste) && rawListSections(insp, s.liste).length === 1) openSecs.add(`${s.liste}|${s.kod}`); ozEd = null; filter = 'all'; query = ''; searchOpen = false; tab = null;
     }
     cur = insp;
     if (p[2] === 'bilgi') return viewInfo(cur);
+    if (p[2] === 'kapasite') return viewKapasite(cur);
     if (p[2] === 'rapor') return viewReport();
     viewChecklist();
     if (listeKonum?.id === cur.id && listeKonum.tab === tab) window.scrollTo(0, listeKonum.y);
@@ -385,7 +389,7 @@ function progOptions(sel) {
 }
 
 function inspCard(i, showProg) {
-  const s = stats(i), pct = Math.round(s.done / s.total * 100);
+  const s = stats(i), pct = s.total ? Math.round(s.done / s.total * 100) : 0;
   s.saglamaz += ilvAll(i).filter(x => x.status === 'saglamaz').length;
   const pr = showProg ? progOfInsp(i) : null;
   return `<div class="card insp" data-insp="${i.id}">
@@ -394,6 +398,7 @@ function inspCard(i, showProg) {
     <div class="meta">${esc([i.tesis.tur, i.tesis.sinif, [i.tesis.ilce, i.tesis.il].filter(Boolean).join(' / ')].filter(Boolean).join(' • '))}<br>
       Denetim: ${fmtDate(i.tarih)} • ${s.done}/${s.total} madde${s.saglamaz ? ` • <b style="color:var(--no-t)">${s.saglamaz} uygun değil</b>` : ''}</div>
     ${ehLists(i).map(l => `<div class="eh-iz">Eksik husus denetimi • ${esc(ehRef(ehOf(i, l)))}</div>`).join('')}
+    ${ozLists(i).map(l => `<div class="eh-iz">Özel Denetim • ${esc(ozAd(i, l))}</div>`).join('')}
     <div class="minibar"><span style="width:${pct}%"></span></div>
     <div class="row">
       <a class="btn sm primary" href="#/d/${i.id}">Devam et</a>
@@ -636,7 +641,8 @@ async function viewProgram(pr) {
   $('#app').innerHTML = `
     <div class="prog-info small muted">${pr ? `Başlangıç: <b>${fmtDate(pr.baslangic)}</b> • ` : 'Bir programa bağlı olmayan denetimler. “Taşı” ile programa alabilirsiniz. • '}${list.length} denetim</div>
     <a class="btn primary block" href="#/yeni/${pr ? pr.id : ''}" style="margin-bottom:8px">+ Yeni denetim başlat</a>
-    <a class="btn block eh-btn" href="#/eh/${pr ? pr.id : '-'}" style="margin-bottom:12px">📄 Eksik husus denetimi (Word'den yükle)</a>
+    <a class="btn block eh-btn" href="#/eh/${pr ? pr.id : '-'}" style="margin-bottom:8px">📄 Eksik husus denetimi (Word'den yükle)</a>
+    <a class="btn block eh-btn" href="#/ozel/${pr ? pr.id : '-'}" style="margin-bottom:12px">📝 Özel Denetim (kendi listeniz)</a>
     ${list.map(i => inspCard(i, false)).join('') || '<div class="empty">Bu programda henüz denetim yok.<br>“Yeni denetim başlat” ile tesis denetimi ekleyin.</div>'}
     ${pr || list.length ? `<button type="button" class="btn danger block" data-prog-del style="margin-top:20px">${pr ? 'Programı sil' : 'Klasörü sil'}</button>
     <div class="card delpanel" id="delPanel" hidden>
@@ -736,7 +742,8 @@ function viewInfo(insp, yeniProg, takipId) {
         <div><label>Önceki denetimin sayısı <span class="req">*</span></label><input name="ehSayi_${l}" required value="${esc(ehOf(insp, l)?.sayi)}"></div>
       </div>
       ${inspLists(insp).length > 1 ? `<button type="button" class="tbtn" data-eh-kaldir="${l}">🗑 Bu raporu denetimden çıkar</button>` : ''}</div>`).join('') : ''}
-    ${insp ? `<a class="btn sm" href="#/ehd/${insp.id}" style="margin-top:10px">📄 Eksik husus raporu ekle (Word)</a>` : ''}
+    ${insp ? ozBilgiHTML(insp) : ''}
+    ${insp ? `<a class="btn sm" href="#/ehd/${insp.id}" style="margin-top:10px">📄 Eksik husus raporu ekle (Word)</a> <a class="btn sm" href="#/ozeld/${insp.id}" style="margin-top:10px">📝 Özel liste ekle</a>` : ''}
     <label>Tesis adı <span class="req">*</span></label>
     <input name="ad" required value="${esc(t.ad)}">
     <div class="two">
@@ -771,7 +778,7 @@ function viewInfo(insp, yeniProg, takipId) {
 async function submitInfo(form) {
   const fd = new FormData(form), f = Object.fromEntries(fd);
   const lists = CHECKLISTS.length > 1 ? fd.getAll('liste') : [CHECKLISTS[0].id];
-  if (!lists.length && !(cur && ehLists(cur).length)) { toast('En az bir kontrol listesi seçin.'); return; }
+  if (!lists.length && !(cur && ehLists(cur).length + ozLists(cur).length)) { toast('En az bir kontrol listesi seçin.'); return; }
   const tesis = { ad: f.ad.trim(), tur: f.tur, sinif: f.sinif, belgeTuru: f.belgeTuru, belgeNo: f.belgeNo, oda: f.oda, yatak: f.yatak, il: f.il, ilce: f.ilce, adres: f.adres, yetkili: f.yetkili, yetkiliIletisim: f.yetkiliIletisim };
   const yeni = !cur;
   if (yeni) {
@@ -791,6 +798,7 @@ async function submitInfo(form) {
     Object.assign(e, { tarih: f['ehTarih_' + l].trim(), sayi: f['ehSayi_' + l].trim() });
     for (const s of cur.sections) if (s.liste === l) s.baslik = ehRef(e);
   }
+  ozBilgiKaydet(cur, f);
   if (f.programId && f.programId !== '-') cur.programId = f.programId; else delete cur.programId;
   await saveNow();
   if (onceki) await takipBilgiIsle(cur, onceki);
@@ -811,7 +819,7 @@ function setLevel(id, v) {
 }
 
 /* ---------- Kontrol listesi ---------- */
-const itemHead = it => `<span class="no">${highlight(it.no)}</span><p>${it.ust ? `<span class="ust">${esc(it.ust)};</span> ` : ''}${highlight(it.text)}</p>`;
+const itemHead = it => ozEd?.id === it.id ? ozEdHTML() : `<span class="no">${highlight(it.no)}</span><p>${it.ust ? `<span class="ust">${esc(it.ust)};</span> ` : ''}${highlight(it.text)}</p>`;
 function itemHTML(it) {
   const a = cur.answers[it.id] || {};
   const st = a.status;
@@ -832,6 +840,7 @@ function itemHTML(it) {
       ${showNote ? '' : '<button type="button" class="tbtn" data-act="note">✎ Not ekle</button>'}
       <label class="tbtn">📷 Fotoğraf çek<input type="file" accept="image/*" capture="environment" data-photo hidden></label>
       <label class="tbtn">🖼 Galeriden<input type="file" accept="image/*" multiple data-photo hidden></label>
+      ${ozMaddeAraclari(it)}
     </div>
     ${photos.length ? `<div class="thumbs">${photos.map(p => `<img src="${p.kucuk}" data-pid="${p.id}" alt="Fotoğraf">`).join('')}</div>` : ''}
   </article>`;
@@ -902,13 +911,13 @@ function viewChecklist() {
   const tabsHTML = `<div class="tabs" role="tablist">${lists.map(id => `
     <div class="tab" data-tabw="${id}">
       <button type="button" class="tab-main" role="tab" data-tab="${id}" title="${esc(listInfo(id).ad)}"><span class="tn">${esc(listShort(id))}${levelShort(cur, id) ? ` · ${esc(levelShort(cur, id))}` : ''}</span><span class="tc" data-tc="${id}"></span></button>
-      ${canClose && !isEH(id) ? `<button type="button" class="tab-x" data-close="${id}" aria-label="${esc(listShort(id))} sekmesini kapat" title="Sekmeyi kapat">×</button>` : ''}
+      ${canClose && !isEH(id) && !isOZ(id) ? `<button type="button" class="tab-x" data-close="${id}" aria-label="${esc(listShort(id))} sekmesini kapat" title="Sekmeyi kapat">×</button>` : ''}
     </div>`).join('')}
     <button type="button" class="tab add" data-addmenu aria-expanded="false"><span class="tn">+ Sekme ekle</span></button>
   </div>
-  <div class="addmenu" id="addMenu" hidden>${closed.map(c => `<button type="button" data-addlist="${c.id}"><b>+ ${esc(c.kisaAd || c.ad)}</b><span>${esc(c.ad)}</span></button>`).join('')}<a href="#/ehd/${cur.id}"><b>+ Eksik husus raporu</b><span>Önceki bir denetim raporunu Word'den yükleyip ayrı sekme olarak ekleyin</span></a></div>`;
+  <div class="addmenu" id="addMenu" hidden>${closed.map(c => `<button type="button" data-addlist="${c.id}"><b>+ ${esc(c.kisaAd || c.ad)}</b><span>${esc(c.ad)}</span></button>`).join('')}<a href="#/ehd/${cur.id}"><b>+ Eksik husus raporu</b><span>Önceki bir denetim raporunu Word'den yükleyip ayrı sekme olarak ekleyin</span></a><a href="#/ozeld/${cur.id}"><b>+ Özel liste</b><span>Kendi metninizi Word'den, yapıştırarak ya da elle ekleyin; maddelere bölünsün</span></a></div>`;
   setHeader(cur.tesis.ad, progBack(cur),
-    `<button type="button" class="hbtn ico ${query ? 'act' : ''}" id="qToggle" aria-label="Soru ara" aria-expanded="${searchOpen || !!query}" title="Soru ara"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/></svg></button><a class="hbtn" href="#/d/${cur.id}/bilgi">Bilgiler</a><a class="hbtn" href="#/d/${cur.id}/rapor">Rapor</a>`,
+    `<button type="button" class="hbtn ico ${query ? 'act' : ''}" id="qToggle" aria-label="Soru ara" aria-expanded="${searchOpen || !!query}" title="Soru ara"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/></svg></button><a class="hbtn" href="#/d/${cur.id}/kapasite">Kapasite</a><a class="hbtn" href="#/d/${cur.id}/bilgi">Bilgiler</a><a class="hbtn" href="#/d/${cur.id}/rapor">Rapor</a>`,
     `<div class="prog-wrap">
        <div class="prog"><span id="progBar"></span></div>
        <div class="prog-txt"><span id="progTxt"></span><span id="progSum"></span></div>
@@ -928,10 +937,11 @@ function viewChecklist() {
 const TOPLU = [['saglar', '✓ Uygun'], ['saglamaz', '✕ Uygun değil'], ['aranmaz', '– Aranmaz']];
 const secHTML = s => `
     <section class="sec fold closed" data-list="${esc(secListOf(cur, s))}" data-sec="${esc(secKey(s))}" data-fold="${esc(secKey(s))}">
-      <h2 class="fold-h" role="button" aria-expanded="false"><span class="t">${esc(secLabel(s))} – ${esc(s.baslik)}</span><span class="c"></span></h2>
+      <h2 class="fold-h" role="button" aria-expanded="false"><span class="t">${esc(secTitle(s))}</span><span class="c"></span></h2>
       <div class="fold-body">
         <div class="toplu"><span>Boş kalanların hepsi:</span>${TOPLU.map(([k, l]) => `<button type="button" class="tbtn s-${k}" data-toplu="${k}">${l}</button>`).join('')}</div>
         ${s.items.map(itemHTML).join('')}
+        ${ozBolumAlti(s)}
       </div>
     </section>`;
 const aramaModu = () => !!query.trim();
@@ -978,7 +988,7 @@ function updateProgress() {
   // Bütün soruları cevaplanan başlık kartı "tamam" olarak işaretlenir (petrol şerit ve ✓ rozet)
   for (const sec of cur.sections) {
     const box = $(`.sec[data-list="${secListOf(cur, sec)}"][data-sec="${secKey(sec)}"]`); if (!box) continue;
-    const n = sec.items.filter(i => cur.answers[i.id]?.status).length, tamam = n === sec.items.length;
+    const n = sec.items.filter(i => cur.answers[i.id]?.status).length, tamam = n > 0 && n === sec.items.length;
     box.classList.toggle('tamam', tamam);
     $('.c', box).textContent = `${tamam ? '✓ ' : ''}${n}/${sec.items.length}`;
   }
@@ -1476,41 +1486,25 @@ async function savePhoto(p) {
 const ilkBuyuk = x => x ? x[0].toLocaleUpperCase('tr') + x.slice(1) : x;
 const ilkKucuk = x => !x || /^(Bakanlık|Yönetmeli|Tebliğ|Türkiye|[A-ZÇĞİÖŞÜ]{2,})/.test(x) ? x : x[0].toLocaleLowerCase('tr') + x.slice(1);
 const dayanakOf = sec => sec.liste === 'evraklar' ? '' : /^T/.test(String(sec.madde)) ? `Tebliğ Md. ${String(sec.madde).slice(1)}` : `Yönetmelik Md. ${sec.madde}`;
-// Sağlanmayan her madde ve ilave husus için tutanağa hazır cümle.
-// tur: 'kalip' (yalnız şart kalıbı), 'not' (not cümleye çevrildi), 'ham' (not çevrilemedi, olduğu gibi yazıldı), 'elle' (denetçi düzenledi)
+// Uygun bulunmayan her madde ve ilave husus için rapor satırı. Hiçbir yerde cümle kurulmaz: "not / madde metni";
+// not yoksa yalnız madde metni. tur: 'oto' ya da 'elle' (denetçi raporda düzenledi)
+const sonsuz = x => String(x || '').trim().replace(/[.\s]+$/, '');
+const raporSatiri = (not, metin) => [sonsuz(not), sonsuz(metin)].filter(Boolean).map(ilkBuyuk).join(' / ') + '.';
 function eksiklikler(insp) {
-  const out = [], T = window.TESPIT || {};
-  const ans = id => insp.answers[id] || {};
+  const out = [];
   for (const l of inspLists(insp)) {
     if (needsLevel(insp, l)) continue;
     for (const sec of listSections(insp, l)) for (const i of sec.items) {
-      const a = ans(i.id);
+      const a = insp.answers[i.id] || {};
       if (a.status !== 'saglamaz') continue;
-      if (isEH(l)) {
-        const not = (a.note || '').trim(), e = ehOf(insp, l);
-        out.push({ key: i.id, oto: `${i.ust ? `${ilkBuyuk(i.ust)}, ${ilkKucuk(i.text.replace(/[.\s]+$/, ''))}` : `“${i.text.replace(/[.\s]+$/, '')}”`} hususunun giderilmediği tespit edilmiştir.${not ? ` ${ilkBuyuk(not.replace(/[.\s]+$/, ''))}.` : ''}`, tur: not ? 'ham' : 'kalip', dayanak: ehLists(insp).length > 1 && e?.tarih ? `${e.tarih} tarihli rapor Md. ${i.no}` : `Önceki rapor Md. ${i.no}` });
-        continue;
-      }
-      const kalip = T[i.id] || `“${i.text.replace(/[.\s]+$/, '')}” şartının sağlanmadığı`;
       const yok = i.kalemler ? i.kalemler.filter((_, x) => (a.kalem || {})[x] === 'yok') : [];
-      const ek = yok.length ? ': ' + yok.map(ilkKucuk).join(', ') : '';
-      const not = (a.note || '').trim();
-      let metin, tur = 'kalip';
-      if (!not) metin = `${ilkBuyuk(kalip)} tespit edilmiştir${ek}.`;
-      else {
-        // Not doluysa: notun tamamı + " / " + maddenin mevzuat metni. Cümleyi denetçi raporda düzenler.
-        const mevzuat = String(i.text || '').trim().replace(/[.\s]+$/, '');
-        metin = `${ilkBuyuk(not.replace(/[.\s]+$/, ''))} / ${ilkBuyuk(mevzuat)}${ek}.`; tur = 'ham';
-      }
-      out.push({ key: i.id, oto: metin, tur, dayanak: dayanakOf(sec) });
+      const metin = `${i.ust ? i.ust + '; ' : ''}${sonsuz(i.text)}${yok.length ? ': ' + yok.map(ilkKucuk).join(', ') : ''}`;
+      const e = isEH(l) && ehOf(insp, l);
+      const dayanak = isEH(l) ? (ehLists(insp).length > 1 && e?.tarih ? `${e.tarih} tarihli rapor Md. ${i.no}` : `Önceki rapor Md. ${i.no}`)
+        : isOZ(l) ? `${inspLists(insp).length > 1 ? listShort(l) + ' ' : ''}Md. ${i.no}` : dayanakOf(sec);
+      out.push({ key: i.id, oto: raporSatiri(a.note, metin), tur: 'oto', dayanak });
     }
-    ilvOf(insp, l).forEach(x => {
-      if (x.status !== 'saglamaz') return;
-      const not = (x.note || '').trim(), bas = (x.baslik || '').trim();
-      const nc = not && window.notCumle?.(not);
-      const metin = nc ? `${ilkBuyuk(nc)} tespit edilmiştir.` : not ? `${ilkBuyuk(not.replace(/[.\s]+$/, ''))}.` : `${ilkBuyuk(bas || 'İlave husus')} hususunda eksiklik tespit edilmiştir.`;
-      out.push({ key: x.id, oto: metin, tur: nc ? 'not' : 'ham', dayanak: '' });
-    });
+    for (const x of ilvOf(insp, l)) if (x.status === 'saglamaz') out.push({ key: x.id, oto: raporSatiri(x.note, x.baslik || (x.note?.trim() ? '' : 'İlave husus')), tur: 'oto', dayanak: '' });
   }
   const el = insp.tutanak || {};
   return out.map((e, n) => el[e.key]?.trim() ? { ...e, n: n + 1, metin: el[e.key].trim(), tur: 'elle' } : { ...e, n: n + 1, metin: e.oto });
@@ -1518,11 +1512,10 @@ function eksiklikler(insp) {
 const tutanakSatir = e => `${e.n}. ${e.metin}${e.dayanak ? ` (${e.dayanak})` : ''}`;
 function tutanakHTML() {
   const ek = eksiklikler(cur);
-  if (!ek.length) return `<p class="muted">${ehOnly(cur) ? 'Giderilmeyen eksiklik tespit edilmemiştir.' : 'Sağlanmayan şart tespit edilmemiştir.'}</p>`;
-  const kontrol = ek.some(e => e.tur === 'not' || e.tur === 'ham');
+  if (!ek.length) return `<p class="muted">Yok</p>`;
   return `<div class="tt-bar noprint">
       <button type="button" class="btn sm" data-act="tt-copy">Tutanağa kopyala</button>
-      ${kontrol ? '<span class="muted small">Notlarınızdan kurulan cümleler solda renkli çizgiyle işaretli. Göz atın, gerekirse “Düzenle” ile değiştirin.</span>' : ''}
+      <span class="muted small">Satırlar “notunuz / madde metni” biçimindedir. İstediğinizi “Düzenle” ile değiştirebilirsiniz.</span>
     </div>
     <ol class="tutanak">${ek.map(e => `<li class="tt-${e.tur}" data-tt="${e.key}">
       <span class="tt-no">${e.n}.</span><span class="tt-m">${esc(e.metin)}</span>${e.dayanak ? ` <span class="tt-d">(${esc(e.dayanak)})</span>` : ''}
@@ -1534,7 +1527,7 @@ function tutanakDuzenle(li) {
   li.classList.add('tt-edit');
   li.innerHTML = `<textarea class="tt-ta" rows="4">${esc(e.metin)}</textarea>
     <div class="tt-btns"><button type="button" class="btn sm primary" data-act="tt-save">Kaydet</button>
-    ${e.tur === 'elle' ? '<button type="button" class="btn sm" data-act="tt-auto">Otomatik cümleye dön</button>' : ''}
+    ${e.tur === 'elle' ? '<button type="button" class="btn sm" data-act="tt-auto">Düzenlemeyi geri al</button>' : ''}
     <button type="button" class="btn sm" data-act="tt-cancel">Vazgeç</button></div>`;
   const ta = $('textarea', li); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
 }
@@ -1618,9 +1611,9 @@ function viewReport() {
          ['Adres', t.adres], ['İşletme yetkilisi', t.yetkili], ['Yetkili iletişim bilgileri', t.yetkiliIletisim], ['Denetim tarihi', fmtDate(cur.tarih)], ['Denetim nedeni', cur.neden], [ehLists(cur).length > 1 ? 'Önceki denetim raporları' : 'Önceki denetim raporu', ehLists(cur).map(l => { const e = ehOf(cur, l) || {}; return `${e.tarih} tarihli ve ${e.sayi} sayılı`; }).join('\n')], ['Diğer açıklamalar', (cur.denetciler || '').trim()]]
         .filter(([, v]) => v).map(([k, v]) => `<tr><td>${k}</td><td style="white-space:pre-line">${esc(v)}</td></tr>`).join('')}
     </table>
+    ${kapRaporHTML(cur)}
 
     <h2>2. ${ehOnly(cur) ? 'Giderilmediği tespit edilen eksiklikler' : 'Tespit edilen eksiklikler'}</h2>
-    ${(() => { const el = ehLists(cur).filter(l => eksiklikler(cur).some(e => listSections(cur, l).some(sec => sec.items.some(i => i.id === e.key)))); return el.length ? `<p class="eh-giris">${esc(el.length > 1 ? el.map(l => { const e = ehOf(cur, l) || {}; return `${e.tarih} tarihli ve ${e.sayi} sayılı`; }).join(' ile ') + ' denetim raporlarında' : ehRef(ehOf(cur, el[0])) + 'nda')} tespit edilen eksikliklerden aşağıda belirtilenlerin giderilmediği tespit edilmiştir.</p>` : ''; })()}
     <div id="tutanak">${tutanakHTML()}</div>
 
     <h2>3. Özet</h2>
@@ -1638,8 +1631,8 @@ function viewReport() {
 
     <h2>4. Madde madde değerlendirme</h2>
     ${lists.map(l => (multi ? `<div class="lh">${esc(listTitle(cur, l))}</div>` : '') + listSections(cur, l).filter(sec => sec.items.some(deg)).map(sec => `
-      ${multi && isEH(l) ? '' : `<h3>${esc(secLabel(sec))} – ${esc(sec.baslik)}</h3>`}
-      ${fotoTablo(`<tr><th>No</th><th>${isEH(l) ? 'Husus' : 'Şart'}</th><th>Durum</th></tr>`,
+      ${multi && (isEH(l) || sec.ana) ? '' : `<h3>${esc(secTitle(sec))}</h3>`}
+      ${fotoTablo(`<tr><th>No</th><th>${isEH(l) || isOZ(l) ? 'Husus' : 'Şart'}</th><th>Durum</th></tr>`,
         sec.items.filter(deg).map(i => [`<tr><td>${esc(i.no)}</td><td>${i.ust ? `<span class="muted">${esc(i.ust)};</span> ` : ''}${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>`, i.id]))}`).join('')).join('')}
 
     ${ilv.length ? `<h2>5. İlave hususlar</h2>${ilvTablo()}` : ''}
@@ -2032,7 +2025,8 @@ async function deleteInspection(id) {
 /* ---------- Son silinenler (30 gün) ----------
    cop deposu: { id, tur, silindi, ad, kayit, … }. Önce buraya yazılır, sonra asıl yerinden silinir.
    denetim: kayit = denetim, program = programının kopyası; fotoğrafları photos deposunda kalır, süre dolunca silinir.
-   foto: kayit = fotoğraf. ilave: kayit = ilave husus, liste, inspId, fotolar. */
+   foto: kayit = fotoğraf. ilave: kayit = ilave husus, liste, inspId, fotolar.
+   madde: ozel listeden çıkarılan madde; kayit = madde, cevap, tutanak, liste, kod, sira, inspId, fotolar. */
 const COP_GUN = 30;
 async function copDenetim(insp) {
   await DB.put('cop', { id: 'd-' + insp.id, tur: 'denetim', silindi: Date.now(), ad: insp.tesis.ad, kayit: insp, program: insp.programId ? await DB.get('programs', insp.programId) : undefined });
@@ -2054,7 +2048,12 @@ async function copGeriAl(id) {
     if (!insp) return (await DB.get('cop', 'd-' + inspId)) ? 'Önce bu kaydın denetimini geri alın.' : 'Bu kaydın denetimi artık yok.';
     if (c.tur === 'foto') {
       if (isIlv(c.kayit.itemId) && !Object.values(insp.ilave || {}).flat().some(x => x.id === c.kayit.itemId)) return 'Önce bu fotoğrafın ilave hususunu geri alın.';
+      if (isOzMadde(c.kayit.itemId) && !ozBul(insp, c.kayit.itemId)) return 'Önce bu fotoğrafın maddesini geri alın.';
       await DB.put('photos', c.kayit);
+    } else if (c.tur === 'madde') {
+      if (!ozGeriKoy(insp, c)) return 'Bu maddenin listesi artık denetimde yok.';
+      for (const p of c.fotolar) await DB.put('photos', p);
+      await DB.put('inspections', insp);
     } else {
       ((insp.ilave ||= {})[c.liste] ||= []).push(c.kayit);
       for (const p of c.fotolar) await DB.put('photos', p);
@@ -2073,8 +2072,8 @@ let copListe = [];
 async function viewSilinenler() {
   setHeader('Son silinenler', '#/');
   copListe = (await DB.all('cop')).sort((a, b) => b.silindi - a.silindi);
-  const TUR = { denetim: 'Denetim', foto: 'Fotoğraf', ilave: 'İlave husus' };
-  $('#app').innerHTML = `<p class="small muted" style="margin:2px 2px 12px">Silinen denetim, fotoğraf ve ilave hususlar burada 30 gün bekler, sonra kendiliğinden kalıcı olarak silinir.</p>
+  const TUR = { denetim: 'Denetim', foto: 'Fotoğraf', ilave: 'İlave husus', madde: 'Özel madde' };
+  $('#app').innerHTML = `<p class="small muted" style="margin:2px 2px 12px">Silinen denetim, fotoğraf, ilave husus ve ozel maddeler burada 30 gün bekler, sonra kendiliğinden kalıcı olarak silinir.</p>
     ${copListe.map(c => { const kalan = Math.max(1, Math.ceil(COP_GUN - (Date.now() - c.silindi) / GUN));
       return `<div class="card cop">${c.tur === 'foto' ? `<img src="${c.kayit.data}" alt="Silinen fotoğraf">` : ''}
       <div class="cop-t"><b>${esc(c.ad)}</b><span class="small muted">${TUR[c.tur]}${c.tur === 'denetim' && c.kayit.tarih ? ` • ${fmtDate(c.kayit.tarih)}` : ''}${c.fotolar?.length ? ` • ${c.fotolar.length} fotoğraf` : ''} • ${kalan} gün kaldı</span>
@@ -2131,7 +2130,7 @@ document.addEventListener('click', async e => {
     if (!a.status && !a.note && !a.kalem && !a.secim) delete cur.answers[id];   // Var/Yok ve nitelik işaretleri korunur
     scheduleSave(); updateProgress();
     const el = rerenderItem(id);
-    if ((k === 'saglamaz' || k === 'diger') && a.status && !a.note) $('textarea', el)?.focus({ preventScroll: true });
+    if ((k === 'saglamaz' || k === 'diger') && a.status && !a.note) $('.note textarea', el)?.focus({ preventScroll: true });
     return;
   }
   const ilvEl = t.closest('.item[data-ilv]');
@@ -2412,7 +2411,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   const ilkKurulum = !navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (ilkKurulum) return;
-    if (!cur && !/^#\/(eh|ehd|yeni)|\/takip/.test(location.hash)) location.reload();
+    if (!cur && !/^#\/(eh|ehd|yeni|ozel|ozeld)|\/takip/.test(location.hash)) location.reload();
     else toast('Uygulamanın yeni sürümü indirildi. Kapatıp açınca devreye girer.', 4000);
   });
   navigator.serviceWorker.register('sw.js');
