@@ -110,9 +110,10 @@ const isOZ = l => l === OZ || String(l).startsWith(OZ + '-');
 const ozLists = insp => inspLists(insp).filter(isOZ);
 const ozAd = (insp, l) => insp?.ozel?.[l]?.ad || 'Özel Denetim';
 const ozInfo = id => { const ad = ozAd(cur, id); return { id, ad, kisaAd: ad.length > 26 ? ad.slice(0, 25).trim() + '…' : ad }; };
-const isOzMadde = id => /^oz\d*-\d+$/.test(id);
+const isOzMadde = id => /^(oz|eh)\d*-\d+$/.test(id);   // denetim sürerken değiştirilebilen maddeler (eksik hususlar dahil)
+const kapaliBolumler = insp => Object.values(insp.kapali || {}).flat();   // × ile kapatılan özel / eksik husus sekmelerinin bölümleri
 const ozSonrakiNo = no => { const m = String(no || '').match(/^(.*?)(\d+)$/); return m ? m[1] + (+m[2] + 1) : ''; };
-const ozSatir = t => Math.min(9, Math.max(2, Math.ceil((t || '').length / 27)));
+const ozSatirSay = t => Math.min(9, Math.max(2, Math.ceil((t || '').length / 27)));
 
 // Önizleme satırlarından sekme (bölümler) üretir. Başlık satırları açılır başlık olur.
 function ozSekme(insp, d) {
@@ -164,21 +165,35 @@ function viewOzel(pid, hedef) {
   ozCiz();
 }
 const ozMaddeSay = d => d.items.filter(x => !x.baslik).length;
+// Önizlemedeki bir madde satırı; eksik husus ekranı da (p: 'eh') aynı satırı kullanır
+function ozSatir(it, i, p = 'oz') {
+  const dg = `<div class="oz-b">${i ? `<button type="button" class="tbtn" data-${p}="birlestir">⤒ Birleştir</button>` : ''}${it.baslik ? '' : `<button type="button" class="tbtn" data-${p}="ayir">✂ Böl</button>`}<button type="button" class="tbtn" data-${p}="altina">+ Ekle</button><button type="button" class="tbtn" data-${p}="sil">🗑 Çıkar</button></div>`;
+  return it.baslik
+    ? `<div class="oz-m oz-bas" data-i="${i}"><input data-${p}-f="text" value="${esc(it.text)}" placeholder="Başlık" aria-label="Başlık">${dg}</div>`
+    : `<div class="oz-m" data-i="${i}"><div class="oz-s"><input class="eh-no" data-${p}-f="no" value="${esc(it.no)}" aria-label="Madde no" placeholder="No"><div class="eh-tx">${it.ust != null ? `<input class="eh-ust" data-${p}-f="ust" value="${esc(it.ust)}" placeholder="Giriş (ör. Odalarda)" aria-label="Giriş">` : ''}<textarea data-${p}-f="text" rows="${ozSatirSay(it.text)}" placeholder="Madde metni">${esc(it.text)}</textarea></div></div>${dg}</div>`;
+}
+const OZ_IPUCU = '<p class="small muted oz-ip">“Böl”, metni imlecin olduğu yerden ikiye ayırır. “Birleştir”, maddeyi üsttekine katar. “Ekle”, altına boş madde açar.</p>';
+// Madde düğmelerinin ortak işi. Dönüş: odaklanacak satır, -1 (odak yok) ya da false (yapılamadı)
+function ozMaddeIslem(items, act, i, m) {
+  if (act === 'altina') { items.splice(i + 1, 0, ozBos()); return i + 1; }
+  if (act === 'sil') { items.splice(i, 1); if (!items.length) items.push(ozBos()); return -1; }
+  if (act === 'birlestir') { const u = items[i - 1]; u.text = [u.text, items[i].text].filter(x => x.trim()).join(' '); items.splice(i, 1); return -1; }
+  if (act === 'ayir') {
+    const x = items[i], p = $('textarea', m).selectionStart, on = x.text.slice(0, p).trim(), arka = x.text.slice(p).trim();
+    if (!on || !arka) { toast('Önce metnin içinde, bölmek istediğiniz yere dokunun; sonra “Böl”e basın.', 3500); return false; }
+    x.text = on; items.splice(i + 1, 0, { no: '', text: arka, ...(x.ust ? { ust: x.ust } : {}) });
+  }
+  return -1;
+}
 function ozKart(d, k) {
-  const satir = (it, i) => {
-    const dg = `<div class="oz-b">${i ? `<button type="button" class="tbtn" data-oz="birlestir">⤒ Birleştir</button>` : ''}${it.baslik ? '' : '<button type="button" class="tbtn" data-oz="ayir">✂ Böl</button>'}<button type="button" class="tbtn" data-oz="altina">+ Ekle</button><button type="button" class="tbtn" data-oz="sil">🗑 Çıkar</button></div>`;
-    return it.baslik
-      ? `<div class="oz-m oz-bas" data-i="${i}"><input data-oz-f="text" value="${esc(it.text)}" placeholder="Başlık" aria-label="Başlık">${dg}</div>`
-      : `<div class="oz-m" data-i="${i}"><div class="oz-s"><input class="eh-no" data-oz-f="no" value="${esc(it.no)}" aria-label="Madde no" placeholder="No"><div class="eh-tx">${it.ust != null ? `<input class="eh-ust" data-oz-f="ust" value="${esc(it.ust)}" placeholder="Giriş (ör. Odalarda)" aria-label="Giriş">` : ''}<textarea data-oz-f="text" rows="${ozSatir(it.text)}" placeholder="Madde metni">${esc(it.text)}</textarea></div></div>${dg}</div>`;
-  };
   return `<div class="card eh-kart oz-kart form" data-k="${k}">
     <div class="eh-baslik"><b>${esc(d.dosya || 'Elle yazılan liste')}</b><button type="button" class="tbtn" data-oz="cikar">✕ Listeyi kaldır</button></div>
     ${d.hata ? `<div class="alert">${esc(d.hata)}</div>` : ''}
     <label>Listenin adı <span class="req">*</span> <span class="muted small">(sekmede ve raporda görünür)</span></label>
     <input data-oz-f="ad" value="${esc(d.ad)}" placeholder="ör. Belgelendirmeye esas rapor">
     <label>Maddeler <span class="muted small">(${ozMaddeSay(d)})</span></label>
-    <p class="small muted oz-ip">“Böl”, metni imlecin olduğu yerden ikiye ayırır. “Birleştir”, maddeyi üsttekine katar. “Ekle”, altına boş madde açar.</p>
-    <div class="eh-maddeler">${d.items.map(satir).join('')}</div>
+    ${OZ_IPUCU}
+    <div class="eh-maddeler">${d.items.map((it, i) => ozSatir(it, i)).join('')}</div>
     <div class="row"><button type="button" class="btn sm" data-oz="ekle">+ Madde ekle</button><button type="button" class="btn sm" data-oz="ekle-bas">+ Başlık ekle</button></div>
   </div>`;
 }
@@ -226,14 +241,7 @@ async function ozTikla(b) {
   if (act === 'cikar') { if (!confirm(`“${d.ad || d.dosya || 'Bu liste'}” kaldırılsın mı?`)) return; ozTaslak.splice(+kart.dataset.k, 1); }
   else if (act === 'ekle') { odak = d.items.push({ no: ozSonrakiNo(d.items.at(-1)?.no), text: '' }) - 1; }
   else if (act === 'ekle-bas') { odak = d.items.push({ baslik: true, text: '' }) - 1; }
-  else if (act === 'altina') { d.items.splice(odak = i + 1, 0, ozBos()); }
-  else if (act === 'sil') { d.items.splice(i, 1); if (!d.items.length) d.items.push(ozBos()); }
-  else if (act === 'birlestir') { const u = d.items[i - 1]; u.text = [u.text, d.items[i].text].filter(x => x.trim()).join(' '); d.items.splice(i, 1); }
-  else if (act === 'ayir') {
-    const x = d.items[i], p = $('textarea', m).selectionStart, on = x.text.slice(0, p).trim(), arka = x.text.slice(p).trim();
-    if (!on || !arka) return toast('Önce metnin içinde, bölmek istediğiniz yere dokunun; sonra “Böl”e basın.', 3500);
-    x.text = on; d.items.splice(i + 1, 0, { no: '', text: arka, ...(x.ust ? { ust: x.ust } : {}) });
-  }
+  else { odak = ozMaddeIslem(d.items, act, i, m); if (odak === false) return; }
   const y = window.scrollY; ozCiz(); window.scrollTo(0, y);
   if (odak >= 0) $(`.oz-kart[data-k="${kart.dataset.k}"] .oz-m[data-i="${odak}"] [data-oz-f="text"]`)?.focus();
 }
@@ -273,13 +281,19 @@ document.addEventListener('drop', e => {
 /* ---------- Denetim sürerken madde ekleme, düzenleme, çıkarma ---------- */
 let ozEd = null;         // açık düzenleyici: { id | yeni: bölüm kodu, no, ust, text }
 const ozEdHTML = () => `<div class="oz-ed form">
-    <div class="oz-s"><input class="eh-no" data-oz-ed="no" value="${esc(ozEd.no)}" placeholder="No" aria-label="Madde no"><div class="eh-tx">${ozEd.ust != null ? `<input class="eh-ust" data-oz-ed="ust" value="${esc(ozEd.ust)}" placeholder="Giriş" aria-label="Giriş">` : ''}<textarea data-oz-ed="text" rows="${ozSatir(ozEd.text) + 1}" placeholder="Madde metni">${esc(ozEd.text)}</textarea></div></div>
+    <div class="oz-s"><input class="eh-no" data-oz-ed="no" value="${esc(ozEd.no)}" placeholder="No" aria-label="Madde no"><div class="eh-tx">${ozEd.ust != null ? `<input class="eh-ust" data-oz-ed="ust" value="${esc(ozEd.ust)}" placeholder="Giriş" aria-label="Giriş">` : ''}<textarea data-oz-ed="text" rows="${ozSatirSay(ozEd.text) + 1}" placeholder="Madde metni">${esc(ozEd.text)}</textarea></div></div>
     <div class="row"><button type="button" class="btn sm primary" data-ozm="kaydet">Kaydet</button><button type="button" class="btn sm" data-ozm="vazgec">Vazgeç</button></div>
   </div>`;
 const ozMaddeAraclari = it => isOzMadde(it.id) ? '<button type="button" class="tbtn" data-ozm="duzenle">✎ Maddeyi düzenle</button><button type="button" class="tbtn" data-ozm="cikar">🗑 Çıkar</button>' : '';
-const ozBolumAlti = s => !isOZ(s.liste) ? '' : ozEd?.yeni === s.kod ? `<div class="item">${ozEdHTML()}</div>` : `<button type="button" class="btn block oz-ekle" data-ozm="ekle" data-kod="${esc(s.kod)}">+ Madde ekle</button>`;
+const ozBolumAlti = s => !isOZ(s.liste) && !isEH(s.liste) ? '' : ozEd?.yeni === s.kod ? `<div class="item">${ozEdHTML()}</div>` : `<button type="button" class="btn block oz-ekle" data-ozm="ekle" data-kod="${esc(s.kod)}">+ Madde ekle</button>`;
 function ozYenile() { const y = window.scrollY; renderTab(); window.scrollTo(0, y); }
-const ozBul = (insp, id) => { for (const s of insp.sections) { const i = s.items.findIndex(x => x.id === id); if (i > -1) return { s, i, x: s.items[i] }; } return null; };
+const ozBul = (insp, id) => { for (const s of [...insp.sections, ...kapaliBolumler(insp)]) { const i = s.items.findIndex(x => x.id === id); if (i > -1) return { s, i, x: s.items[i] }; } return null; };
+// Listenin bilgisi ve son madde numarası; eski eksik husus denetimlerinde sayaç yoktur, maddelerden kurulur
+function ozSayac(insp, l) {
+  const j = isEH(l) ? ehOf(insp, l) : insp.ozel[l];
+  j.sayac ??= Math.max(0, ...rawListSections(insp, l).flatMap(s => s.items).map(x => +x.id.split('-').pop() || 0));
+  return j;
+}
 async function ozMaddeTikla(b) {
   const act = b.dataset.ozm, id = b.closest('.item')?.dataset.id;
   if (act === 'duzenle') {
@@ -295,8 +309,8 @@ async function ozMaddeTikla(b) {
   if (act === 'kaydet') {
     const text = ozEd.text.trim(), no = ozEd.no.trim(); if (!text) return toast('Madde metnini yazın.');
     if (ozEd.yeni) {
-      const s = cur.sections.find(x => x.kod === ozEd.yeni), j = cur.ozel[s.liste];
-      const n = j.sayac = (j.sayac || 0) + 1;
+      const s = cur.sections.find(x => x.kod === ozEd.yeni), j = ozSayac(cur, s.liste);
+      const n = ++j.sayac;
       s.items.push({ id: `${s.kod.replace(/b\d+$/, '')}-${n}`, no: no || `Ek-${n}`, text });
     } else {
       const f = ozBul(cur, ozEd.id); f.x.text = text; f.x.no = no || f.x.no;
@@ -312,6 +326,7 @@ async function ozMaddeTikla(b) {
       kayit: f.x, cevap: a, tutanak: cur.tutanak?.[id], fotolar: (await Promise.all(hafif.map(p => DB.get('photos', p.id)))).filter(Boolean) };
     await DB.put('cop', c);
     for (const p of hafif) await DB.del('photos', p.id);
+    ozSayac(cur, f.s.liste);
     f.s.items.splice(f.i, 1); delete cur.answers[id]; delete curPhotos[id]; if (cur.tutanak) delete cur.tutanak[id];
     if (ozEd?.id === id) ozEd = null;
     cur.degisti = Date.now(); await saveNow(); ozYenile();
@@ -329,12 +344,34 @@ async function ozMaddeTikla(b) {
 }
 // Çıkarılan maddeyi cevabıyla eski yerine koyar (fotoğrafları çağıran yazar)
 function ozGeriKoy(insp, c) {
-  const s = insp.sections.find(x => x.liste === c.liste && x.kod === c.kod); if (!s) return false;
+  const s = [...insp.sections, ...kapaliBolumler(insp)].find(x => x.liste === c.liste && x.kod === c.kod); if (!s) return false;
   s.items.splice(Math.min(c.sira, s.items.length), 0, c.kayit);
   if (c.cevap) insp.answers[c.kayit.id] = c.cevap;
   if (c.tutanak) (insp.tutanak ||= {})[c.kayit.id] = c.tutanak;
   return true;
 }
+/* Özel ve eksik husus sekmelerini × ile kapatma: bölümler insp.kapali[liste]'ye taşınır, veri silinmez.
+   "+ Sekme ekle"den geri açılır. Kapalı sekme sayıma ve rapora girmez. */
+async function ozSekmeKapat(l) {
+  const ad = isEH(l) ? `Eksik husus: ${ehRef(ehOf(cur, l))}` : ozAd(cur, l);
+  if (!confirm(`“${ad}” sekmesi kapansın mı?\n\nMaddeler, işaretlemeler, notlar ve fotoğraflar silinmez; “+ Sekme ekle”den yeniden açabilirsiniz. Kapalı sekmeler rapora girmez.`)) return;
+  for (const s of cur.sections) s.liste = secListOf(cur, s);
+  (cur.kapali ||= {})[l] = rawListSections(cur, l);
+  cur.sections = cur.sections.filter(s => s.liste !== l);
+  ozEd = null; if (tab === l) tab = null;
+  cur.degisti = Date.now(); await saveNow(); viewChecklist();
+  toast('Sekme kapatıldı. “+ Sekme ekle” ile yeniden açabilirsiniz.', 3200);
+}
+async function ozSekmeAc(l) {
+  if (!cur.kapali?.[l]) return;
+  cur.sections.push(...cur.kapali[l]); delete cur.kapali[l];
+  for (const s of rawListSections(cur, l)) openSecs.add(`${l}|${s.kod}`);
+  tab = cur.aktifListe = l;
+  cur.degisti = Date.now(); await saveNow(); viewChecklist(); window.scrollTo(0, 0);
+  toast('Sekme yeniden açıldı.');
+}
+const ozKapaliHTML = insp => Object.keys(insp.kapali || {}).map(l => `<button type="button" data-oz-ac="${l}"><b>↺ ${esc(isEH(l) ? 'Eksik hususlar' : ozAd(insp, l))}</b><span>${esc(isEH(l) ? ehRef(ehOf(insp, l)) : 'Özel liste')} • kapattığınız sekme, işaretlemeleriyle geri gelir</span></button>`).join('');
+
 // Özel listeyi bütünüyle denetimden çıkarır (Bilgiler sayfasından)
 async function ozKaldir(l) {
   if (!confirm(`“${ozAd(cur, l)}” sekmesi bu denetimden çıkarılsın mı?\n\nBu sekmedeki maddeler, işaretlemeler, notlar ve fotoğraflar kalıcı olarak silinir.`)) return;
@@ -363,6 +400,7 @@ function ozBilgiKaydet(insp, f) {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-oz]'); if (b) return ozTikla(b);
   const m = e.target.closest('[data-ozm]'); if (m && cur) return ozMaddeTikla(m);
+  const ac = e.target.closest('[data-oz-ac]'); if (ac && cur) return ozSekmeAc(ac.dataset.ozAc);
   const k = e.target.closest('[data-oz-kaldir]'); if (k && cur) return ozKaldir(k.dataset.ozKaldir);
 });
 document.addEventListener('input', e => {
