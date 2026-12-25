@@ -26,43 +26,114 @@ function toast(msg, ms = 2200, act) {
 }
 
 /* ---------- Veritabanı (IndexedDB: veriler yalnızca cihazda saklanır) ---------- */
+/* Safari silinen kayıtların yerini telefona geri vermez: veritabanı dosyası hiç küçülmez, boşalan yer yalnız yeni kayıtlarda kullanılır.
+   Bu yüzden "yer açma" (DB.yerAc) kalan kayıtları ikinci bir veritabanına kopyalar, doğrular, sonra eskisini bütünüyle siler.
+   Etkin veritabanı ADLAR'dan biridir. Kopyada fazladan "durum" deposu bulunur; kopya tamamlanıp doğrulanınca içine hazir işareti yazılır.
+   Yarım kalan (işaretsiz) kopya açılışta atılır, eski kayıtlar yerinde durur. */
 const DB = (() => {
-  let dbp;
-  const open = () => dbp || (dbp = new Promise((res, rej) => {
+  const ADLAR = ['tesis-denetim', 'tesis-denetim-b'], DEPOLAR = ['inspections', 'programs', 'cop', 'photos'];
+  let dbp, ad, kilitBirak, tutulan = false;
+  const ac = (isim, kopya) => new Promise((res, rej) => {
     // Sürüm 2: denetim programları (klasörler), sürüm 3: son silinenler (cop) deposu eklendi; eski kayıtlara dokunulmaz.
-    const r = indexedDB.open('tesis-denetim', 3);
+    const r = indexedDB.open(isim, 3);
     r.onupgradeneeded = () => {
       const d = r.result, has = n => d.objectStoreNames.contains(n);
       if (!has('inspections')) d.createObjectStore('inspections', { keyPath: 'id' });
       if (!has('photos')) d.createObjectStore('photos', { keyPath: 'id' }).createIndex('insp', 'inspId');
       if (!has('programs')) d.createObjectStore('programs', { keyPath: 'id' });
       if (!has('cop')) d.createObjectStore('cop', { keyPath: 'id' }).createIndex('silindi', 'silindi');
+      if (kopya) d.createObjectStore('durum', { keyPath: 'id' });
     };
     r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };
     r.onerror = () => rej(r.error);
-  }));
-  const run = async (store, mode, fn) => {
-    const d = await open();
-    return new Promise((res, rej) => {
-      const t = d.transaction(store, mode);
-      let out; const req = fn(t.objectStore(store));
-      if (req) req.onsuccess = () => (out = req.result);
-      t.oncomplete = () => res(out);
-      t.onerror = t.onabort = () => rej(t.error);
-    });
-  };
+  });
+  const dbSil = isim => new Promise((res, rej) => { const r = indexedDB.deleteDatabase(isim); r.onsuccess = () => res(); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('kayıtlar başka bir sekmede açık')); });
+  // Uygulamanın açık her sekmesi ortak kilit tutar; yer açma yalnız tek sekme açıkken çalışır (başka sekmenin yazdığı kayıp olmasın)
+  const kilitAl = () => new Promise(res => {
+    if (!navigator.locks) return res();
+    const t = setTimeout(() => toast('Başka bir sekmede yer açma işlemi sürüyor, bitince devam edilecek…', 60000), 3000);
+    navigator.locks.request('td-depo', { mode: 'shared' }, () => { clearTimeout(t); res(); return new Promise(b => (kilitBirak = b)); }).catch(() => { clearTimeout(t); res(); });
+  });
+  async function etkiniAc() {
+    let var_;
+    try { var_ = (await indexedDB.databases()).map(x => x.name).filter(x => ADLAR.includes(x)); }
+    catch { var_ = [localStorage.getItem('tdDepo')].filter(x => ADLAR.includes(x)); }
+    if (var_.length < 2) { ad = var_[0] || ADLAR[0]; return ac(ad); }
+    // İkisi de varsa yer açma yarıda kesilmiştir: ya kopya yarımdır ya da eskisi henüz silinmemiştir
+    const l = [];
+    for (const isim of var_) {
+      const d = await ac(isim), kop = d.objectStoreNames.contains('durum');
+      const z = kop ? (await istek(d, 'durum', 'readonly', s => s.get('hazir')))?.zaman : 0;
+      l.push({ isim, d, z: z ?? -1 });   // -1: yarım kopya
+    }
+    l.sort((a, b) => b.z - a.z);
+    const [iyi, eski] = l; ad = iyi.isim;
+    // Kopyadan sonra eskisine bir şey yazılmışsa (ör. eski sürüm açık kaldıysa) silinmez
+    const yeni = eski.z >= 0 && (await istek(eski.d, 'inspections', 'readonly', s => s.getAll())).some(i => (i.updated || 0) > iyi.z);
+    eski.d.close(); tutulan = yeni;
+    if (!yeni) dbSil(eski.isim).catch(e => console.warn('eski kopya silinemedi', e));
+    return iyi.d;
+  }
+  const open = () => dbp || (dbp = kilitAl().then(etkiniAc));
+  const istek = (d, store, mode, fn, ek) => new Promise((res, rej) => {
+    const t = d.transaction(store, mode, ek);
+    let out; const req = fn(t.objectStore(store));
+    if (req) req.onsuccess = () => (out = req.result);
+    t.oncomplete = () => res(out);
+    t.onerror = t.onabort = () => rej(t.error);
+  });
+  const run = async (store, mode, fn) => istek(await open(), store, mode, fn);
+  /* Kalan kayıtları yeni veritabanına kopyalar, her birini geri okuyup karşılaştırır, sonra eskisini siler.
+     Bir hata olursa kopya atılır, eski kayıtlara dokunulmaz. Çağıran, bitince sayfayı yeniden yüklemelidir. */
+  async function yerAc(ilerleme) {
+    const src = await open(), hedef = ADLAR.find(x => x !== ad);
+    if (tutulan) throw new Error('Eski kayıt dosyasında sonradan yazılmış denetim var, silinmedi.');
+    let bitir, dst;
+    if (navigator.locks) {
+      kilitBirak?.(); await new Promise(r => setTimeout(r, 50));
+      const tek = await new Promise((res, rej) => navigator.locks.request('td-depo', { ifAvailable: true }, k => { res(!!k); return k ? new Promise(b => (bitir = b)) : null; }).catch(rej));
+      if (!tek) { await kilitAl(); throw new Error('Uygulama başka bir sekmede de açık. Diğer sekmeyi kapatıp yeniden deneyin.'); }
+    }
+    let gecti = false;
+    try {
+      await dbSil(hedef);
+      dst = await ac(hedef, true);
+      const anahtar = {}; let n = 0, k = 0;
+      for (const st of DEPOLAR) n += (anahtar[st] = await istek(src, st, 'readonly', s => s.getAllKeys())).length;
+      for (const st of DEPOLAR) for (const id of anahtar[st]) {
+        const v = await istek(src, st, 'readonly', s => s.get(id));
+        await istek(dst, st, 'readwrite', s => s.put(v));
+        if (!ayni(v, await istek(dst, st, 'readonly', s => s.get(id)))) throw new Error('Kopya doğrulanamadı.');
+        ilerleme(++k, n);
+      }
+      for (const st of DEPOLAR) if (!ayni(await istek(src, st, 'readonly', s => s.getAllKeys()), await istek(dst, st, 'readonly', s => s.getAllKeys()))) throw new Error('Kopya doğrulanamadı.');
+      await istek(dst, 'durum', 'readwrite', s => s.put({ id: 'hazir', zaman: Date.now() }), { durability: 'strict' });
+      gecti = true;
+      try { localStorage.setItem('tdDepo', hedef); } catch {}
+      dst.close(); src.close();
+      await dbSil(ad).catch(e => console.warn('eski kayıtlar açılışta silinecek', e));
+    } catch (e) {
+      if (!gecti) { try { dst?.close(); await dbSil(hedef); } catch {} bitir?.(); kilitAl(); }
+      throw e;
+    }
+  }
+  // İki kaydın içeriği birebir aynı mı (uzun fotoğraf metinleri doğrudan karşılaştırılır, kopyası çıkarılmaz)
+  const ayni = (a, b) => a === b || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => ayni(a[k], b[k])));
   // Fotoğraf kaydı değişince küçük kopyası da geçersiz olur. Tam resmi olmayan (hafif) kayıt asla yazılmaz: asıl fotoğrafı ezerdi.
   const yaz = async (st, fn, id, v) => {
     if (st === 'photos' && v && (v.hafif || typeof v.data !== 'string')) throw new Error('eksik fotoğraf kaydı');
     const o = await run(st, 'readwrite', fn);
-    if (st === 'photos') await KUCUK.sil(id);
+    if (st === 'photos') { await KUCUK.sil(id); await (v ? BOYUT.yaz([fotoBoyut(v)]) : BOYUT.sil(id)); }
+    if (st === 'cop') await BOYUT.sil('cop:' + id);
     return o;
   };
   return {
+    yerAc,
     get: (st, k) => run(st, 'readonly', s => s.get(k)),
     all: st => run(st, 'readonly', s => s.getAll()),
     put: (st, v) => yaz(st, s => s.put(v), v.id, v),
     del: (st, k) => yaz(st, s => s.delete(k), k),
+    keys: st => run(st, 'readonly', s => s.getAllKeys()),
     say: st => run(st, 'readonly', s => s.count()),
     copEski: sinir => run('cop', 'readonly', s => s.index('silindi').getAll(IDBKeyRange.upperBound(sinir))),
     photoIdsOf: id => run('photos', 'readonly', s => s.index('insp').getAllKeys(id))
@@ -100,7 +171,54 @@ const KUCUK = (() => {
     hepsi: async inspId => await dene('kucuk', 'readonly', t => t.objectStore('kucuk').index('insp').getAll(inspId)) || [],
     al: async id => (await dene('rapor', 'readonly', t => t.objectStore('rapor').get(id)))?.blob,
     yaz: (depo, v) => dene(depo, 'readwrite', t => t.objectStore(depo).put(v)),
-    sil: id => dene(['kucuk', 'rapor'], 'readwrite', t => { t.objectStore('kucuk').delete(id); t.objectStore('rapor').delete(id); })
+    sil: id => dene(['kucuk', 'rapor'], 'readwrite', t => { t.objectStore('kucuk').delete(id); t.objectStore('rapor').delete(id); }),
+    // Rapor kopyalarının toplam boyutu ve silinmesi (Depolama sayfası); kopyalar rapor açılınca yeniden üretilir
+    raporOlc: async () => {
+      let n = 0, b = 0;
+      await dene('rapor', 'readonly', t => { t.objectStore('rapor').openCursor().onsuccess = e => { const c = e.target.result; if (c) { n++; b += c.value.blob?.size || 0; c.continue(); } }; });
+      return { n, b };
+    },
+    raporTemizle: () => dene('rapor', 'readwrite', t => t.objectStore('rapor').clear()),
+    // Yer açma: Safari silinen kopyaların dosyalarını da bırakmaz; veritabanı silinip yalnız küçük resimler geri yazılır.
+    // Rapor kopyaları atılır. Küçük resim çok fazlaysa belleğe alınmaz, denetim açılınca yeniden üretilir.
+    yenile: async () => {
+      const n = await dene('kucuk', 'readonly', t => t.objectStore('kucuk').count());
+      const l = n <= 4000 ? await dene('kucuk', 'readonly', t => t.objectStore('kucuk').getAll()) || [] : [];
+      (await open()).close(); dbp = null;
+      await new Promise((res, rej) => { const r = indexedDB.deleteDatabase('tesis-denetim-onizleme'); r.onsuccess = res; r.onerror = () => rej(r.error); });
+      await dene('kucuk', 'readwrite', t => { for (const x of l) t.objectStore('kucuk').put(x); });
+    }
+  };
+})();
+
+/* ---------- Fotoğraf boyutları (Depolama sayfası için) ----------
+   Boyutu öğrenmek için fotoğrafın tamamını okumak gerekir; her fotoğraf bir kez ölçülür, sonucu ayrı bir veritabanında durur.
+   Yalnız ölçü tutar: silinirse yeniden ölçülür. Fotoğraf yazılınca/silinince DB.yaz günceller.
+   Fotoğraf: { id, inspId, itemId, created, b, ham }. Son silinenler: { id: 'cop:'+id, tur, ad, silindi, inspId, n, b }. */
+const fotoBayt = p => (p?.data?.length || 0) + (p?.alt?.length || 0) + (p?.ham?.length || 0);
+const fotoBoyut = p => ({ id: p.id, inspId: p.inspId, itemId: p.itemId, created: p.created, b: fotoBayt(p), ham: p.ham?.length || 0 });
+const BOYUT = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('tesis-denetim-boyut', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('boyut', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  const dene = async (mod, fn) => {
+    try {
+      const d = await open();
+      return await new Promise((res, rej) => {
+        const t = d.transaction('boyut', mod), q = fn(t.objectStore('boyut'));
+        t.oncomplete = () => res(q?.result);
+        t.onerror = t.onabort = () => rej(t.error);
+      });
+    } catch (e) { console.warn('boyut deposu', e); }
+  };
+  return {
+    hepsi: async () => await dene('readonly', s => s.getAll()) || [],
+    yaz: l => dene('readwrite', s => { for (const x of l) s.put(x); }),
+    sil: id => dene('readwrite', s => s.delete(id))
   };
 })();
 const KUCUK_PX = 240, RAPOR_PX = 1600;   // listedeki küçük resmin kısa kenarı, rapordaki fotoğrafın uzun kenarı
@@ -318,6 +436,7 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 let listeKonum = null;   // rapora ya da bilgilere gidilince listede kalınan yer { id, tab, y }
 let rotaNo = 0;          // her sayfa geçişinde artar; yarım kalan yükleme eski sayfayı geri getirmesin
 async function route() {
+  if (depTasiniyor) return;   // yer açma sürerken sayfa değişmez, kayıt yazılmaz
   const no = ++rotaNo;
   raporFotoBirak();
   if (cur && $('#progBar')) listeKonum = { id: cur.id, tab, y: window.scrollY };
@@ -328,6 +447,7 @@ async function route() {
   window.scrollTo(0, 0);
   if (p[0] === 'ayarlar') { cur = null; return viewAyarlar(); }
   if (p[0] === 'temalar') { cur = null; return p[1] ? viewTemaDuzenle(p[1]) : viewTemalar(); }
+  if (p[0] === 'depolama') { cur = null; return viewDepolama(p[1], () => no === rotaNo); }
   if (p[0] === 'silinenler') { cur = null; return viewSilinenler(); }
   if (p[0] === 'yeni') { cur = null; progs = await DB.all('programs'); return viewInfo(null, p[1], p[2]); }
   if (p[0] === 'eh') { cur = null; progs = await DB.all('programs'); return viewEksik(p[1]); }
@@ -501,6 +621,11 @@ function viewAyarlar() {
       <p class="small muted" style="margin:0 0 12px">Hazır temalardan seçin ya da kendi renklerinizle tema oluşturun.</p>
       <a class="ay-tema" href="#/temalar">${temaRenk(seciliTema())}<span style="flex:1">${esc(seciliTema().ad)}<br><span class="muted small">Seçili tema</span></span><span class="prog-ok">›</span></a>
     </div>
+    <div class="card">
+      <h3 class="ay-b">Depolama</h3>
+      <p class="small muted" style="margin:0 0 12px">Hangi denetimin ve maddenin ne kadar yer kapladığını görün, istemediklerinizi silin.</p>
+      <a class="ay-tema" href="#/depolama"><span style="flex:1">Kaplanan yeri göster</span><span class="prog-ok">›</span></a>
+    </div>
     <button type="button" class="btn block" data-ayar-sifirla>Varsayılan görünüme dön</button>
     <p class="small muted" style="margin-top:10px">Ayarlar bu cihazda saklanır. Görünüm ve yazı boyutu PDF'i etkilemez; PDF için yukarıdaki ayrı ayar kullanılır.</p>
   </div>`;
@@ -601,6 +726,7 @@ async function viewHome() {
       <div class="row" style="margin-top:10px">
         <label class="btn sm">Yedekten geri yükle<input type="file" accept=".json,application/json" id="importFile" multiple hidden></label>
         <a class="btn sm" href="#/silinenler">🗑 Son silinenler${copN ? ` (${copN})` : ''}</a>
+        <a class="btn sm" href="#/depolama">📊 Depolama</a>
       </div>
     </div>`;
   renderHomeList();
@@ -2410,7 +2536,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   const ilkKurulum = !navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (ilkKurulum) return;
-    if (!cur && !/^#\/(eh|ehd|yeni|ozel|ozeld)|\/takip/.test(location.hash)) location.reload();
+    if (!cur && !/^#\/(eh|ehd|yeni|ozel|ozeld|depolama)|\/takip/.test(location.hash)) location.reload();
     else toast('Uygulamanın yeni sürümü indirildi. Kapatıp açınca devreye girer.', 4000);
   });
   navigator.serviceWorker.register('sw.js');

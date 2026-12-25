@@ -578,3 +578,25 @@ html:has(.lightbox:not([hidden])){overflow:hidden}
   .top-row:has(#hact>:nth-child(4)) h1{order:3;flex:0 0 100%}
   .top-row:has(#hact>:nth-child(4)) #hact{margin-left:auto}
 }
+
+/* Depolama sayfası (sw v52) */
+.dep-ekran{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.55)}
+.dep-ekran .card{width:100%;max-width:420px;margin:0}
+.dep-top{font-size:calc(30px*var(--yazi,1));font-weight:700;color:var(--brand-t);line-height:1.2}
+.dep-s{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}
+.dep-s:first-of-type{border-top:0}
+.dep-a{flex:1;min-width:0;overflow-wrap:anywhere}
+.dep-a>.small{display:block}
+.dep-b{flex:none;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dep-s .btn{flex:none}
+.dep-cubuk{display:block;height:5px;margin-top:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.dep-cubuk i{display:block;height:100%;min-width:2px;background:var(--brand)}
+.dep-h{margin:0 0 6px;font-size:calc(17px*var(--yazi,1));color:var(--brand-t)}
+.dep-m{border-top:1px solid var(--line)}
+.dep-m summary{display:flex;align-items:center;gap:10px;padding:11px 0;cursor:pointer;list-style:none}
+.dep-m summary::-webkit-details-marker{display:none}
+.dep-m summary::before{content:"›";flex:none;font-weight:700;color:var(--muted)}
+.dep-m[open] summary::before{transform:rotate(90deg)}
+.dep-f{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;padding:4px 0 10px}
+.dep-f figure{margin:0;display:flex;flex-direction:column;gap:4px;text-align:center}
+.dep-f img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--line)}
