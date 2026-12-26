@@ -72,7 +72,11 @@ async function topluRapor(tur, id, ad, ekran, ilerleme) {
   let hata = 0;
   const ortak = { ilerleme: k => ilerleme(0.3 + 0.7 * k / n), fotoAl: async pid => {
     if (ekran.iptal) throw new Error('durduruldu');
-    try { return await raporFoto(pid); } catch (e) { hata++; throw e; }
+    try {
+      const b = await raporFoto(pid);
+      if (!WORD.jpegOlcu(new Uint8Array(await b.arrayBuffer()))) throw new Error('fotoğraf okunamadı');
+      return b;
+    } catch (e) { hata++; throw e; }
   } };
   const file = tur === 'word' ? await WORD.olustur(rapor, { ...ortak, ad: ad + '.docx', fotoOran: foto })
     : await RAPOR_PDF.olustur(rapor, { ...ortak, ad, ayar: { yazi: sinirla(Math.round(a.pdfYazi), 5, 12, AYAR.VARSAYILAN.pdfYazi) / AYAR.PDF_YAZI_TABAN, aralik: AYAR.PDF_TABAN * sinirla(a.pdfOlcek, 20, 130, 100) / 100, foto } });

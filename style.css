@@ -624,3 +624,4 @@ html:has(.lightbox:not([hidden])){overflow:hidden}
 .tp-a>.small{display:block}
 .tp-ok{color:var(--ok-t)}
 .tp-uy{color:var(--ot-t)}
+[data-tp-basla]:disabled{opacity:.55;cursor:default}

@@ -48,7 +48,7 @@
       if (n.nodeType !== 1 || gizli(n)) return;
       if (n.tagName === 'BR') { if (bu) bu.parca.push({ ...y, s: '\n', koru: true }); return; }
       const z = bicim(n, y, o);
-      if (!BLOK.test(n.tagName)) { for (const c of n.childNodes) gez(c, z); return; }
+      if (!BLOK.test(n.tagName)) { for (const c of n.childNodes) gez(c, z); if (n.classList.contains('tt-no')) metin(' ', z); return; }
       kapat();
       const v = bloklar(n, z, o, ek), A = o.A * PX;
       const u = n.matches('.ropts') ? 6 * A : n.matches('.ropts li') ? 2 * A : /margin-top/.test(n.getAttribute('style') || '') ? 4 * A : 0, alt = n.matches('.ropts li') ? 2 * A : 0;
@@ -73,9 +73,9 @@
       const pay = p.z ? 7 * PX * o.A : 0;
       for (const [i, sat] of p.s.split('\n').entries()) {
         if (i) bitir(true);
-        for (const k of temiz(sat).split(/( +)/)) {
+        for (const k of p.z ? [temiz(sat).trim()] : temiz(sat).split(/( +)/)) {   // durum etiketi bölünmez
           if (!k) continue;
-          if (k[0] === ' ' && !p.z) { if (x) { bosluk = { s: k, p, w: en(k, p.k, p.p) }; } else if (p.koru) koy(k, p, en(k, p.k, p.p)); continue; }
+          if (k[0] === ' ') { if (x) { bosluk = { s: k, p, w: en(k, p.k, p.p) }; } else if (p.koru) koy(k, p, en(k, p.k, p.p)); continue; }
           const w = en(k, p.k, p.p) + 2 * pay, b = bosluk?.w || 0;
           if (x && bosluk && x + b + w > gen + 0.01) bitir(false);
           else if (bosluk) { koy(bosluk.s, bosluk.p, b); bosluk = null; }
