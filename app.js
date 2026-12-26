@@ -543,6 +543,7 @@ function inspCard(i, showProg) {
    insp.yedek: son yedek zamanı; insp.yedekSus: hatırlatmanın × ile kapatıldığı zaman. */
 const GUN = 864e5, YEDEK_GUN = 7;
 function yedekNotu(i, s) {
+  if (i.yukleme) return `<div class="yd-not"><span>Geri yükleme tamamlanmadı: ${i.yukleme.kalan.length} fotoğraf eksik. Yedeğin diğer dosyalarını da yükleyin.</span><button type="button" class="yd-x" data-yk-sus="${i.id}" aria-label="Uyarıyı kapat" title="Uyarıyı kapat">×</button></div>`;
   if (!s.done && !ilvAll(i).length) return '';
   const son = Math.max(i.yedek || 0, i.yedekSus || 0), degisti = i.degisti || i.created;
   if (Date.now() - (son || i.created) < YEDEK_GUN * GUN || (son && degisti <= son)) return '';
@@ -1599,7 +1600,7 @@ async function savePhoto(p) {
   const blob = await (await fetch(p.data)).blob();
   const file = new File([blob], name, { type: 'image/jpeg' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;
@@ -1842,7 +1843,7 @@ async function raporWord() {
     toast('Word dosyası hazırlanıyor…', 60000);
     const file = await WORD.olustur($('.report'), { ad: document.title + '.docx', fotoOran: Math.min(300, Math.max(20, +AYAR.get().pdfFoto || 100)) / 100, ilerleme: k => { $('#toast').textContent = `Word dosyası hazırlanıyor… ${k} / ${n} fotoğraf`; } });
     $('#toast').hidden = true;
-    await dosyalariVer([file], sonuc => { if (sonuc === 'indirildi') toast('Word dosyası indirildi.'); });
+    if (await tekDosyaVer(file, 'Word dosyası hazır') === 'indirildi') toast('Word dosyası indirildi.');
   } catch (e) { $('#toast').hidden = true; alert('Word dosyası hazırlanamadı: ' + (e?.message || 'bilinmeyen hata')); }
   finally { wordSuruyor = false; }
 }
@@ -2054,90 +2055,6 @@ async function ehKaldir(l) {
   await saveNow(); viewInfo(cur); toast('Rapor sekmesi çıkarıldı.');
 }
 
-/* ---------- Yedekleme ---------- */
-let yedekSuruyor = false;
-// Bir denetimin yedek dosyasını kurar. Dosya parça parça kurulur: fotoğraflar tek tek okunup Blob'a eklenir.
-// Böylece tüm fotoğraflar aynı anda bellekte tek dev metne dönüşmez (çok fotoğraflı denetimde iPhone'da sayfa çöküyordu).
-async function yedekDosyasi(id, adlar) {
-  const insp = await DB.get('inspections', id);
-  let name = `denetim-${slug(insp.tesis.ad)}-${insp.tarih || today()}`;
-  if (adlar) { let n = name, k = 2; while (adlar.has(n)) n = `${name}-${k++}`; adlar.add(n); name = n; }   // aynı adlı iki dosya olmasın
-  name += '.json';
-  const bas = JSON.stringify({ format: 'tesis-denetim', version: 1, inspection: insp, program: insp.programId ? await DB.get('programs', insp.programId) : undefined });
-  let blob = new Blob([bas.slice(0, -1) + ',"photos":[']);
-  const ids = await DB.photoIdsOf(id);
-  for (let i = 0; i < ids.length; i++) {
-    const p = await DB.get('photos', ids[i]);
-    if (p) blob = new Blob([blob, (i ? ',' : '') + JSON.stringify(p)]);
-  }
-  return new File([blob, ']}'], name, { type: 'application/json' });
-}
-// Dosyaları paylaşım menüsüyle (iPhone: "Dosyalar'a Kaydet") verir; olmazsa ayrı ayrı indirir.
-// bitti('paylasildi' | 'iptal' | 'indirildi'). Hazırlık uzun sürünce iPhone paylaşım menüsünü kendiliğinden açtırmaz;
-// o zaman "Kaydet" düğmeli bildirim çıkar, menü düğmeyle açılır.
-async function dosyalariVer(files, bitti = () => {}) {
-  if (navigator.canShare && navigator.canShare({ files })) {
-    try { await navigator.share({ files, ...(files.length === 1 ? { title: files[0].name } : {}) }); return bitti('paylasildi'); }
-    catch (e) {
-      if (e.name === 'AbortError') return bitti('iptal');
-      if (e.name === 'NotAllowedError') return toast('Dosya hazır.', 120000, ['Kaydet', () => dosyalariVer(files, bitti)]);
-    }
-  }
-  for (let i = 0; i < files.length; i++) {
-    if (i) await new Promise(r => setTimeout(r, 700));   // tarayıcı art arda indirmeleri engellemesin
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(files[i]); a.download = files[i].name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  }
-  return bitti('indirildi');
-}
-function kartNotuKaldir(id) { $(`.insp[data-insp="${id}"] .yd-not`)?.remove(); }
-async function exportInspection(id) {
-  if (yedekSuruyor) return;
-  yedekSuruyor = true;
-  try {
-    await saveNow();
-    toast('Yedek hazırlanıyor…');
-    const alindi = Date.now(), file = await yedekDosyasi(id);
-    await dosyalariVer([file], async sonuc => {
-      if (sonuc === 'iptal') return;
-      if (sonuc === 'indirildi') toast('Yedek dosyası indirildi.');
-      if (cur?.id === id) { cur.yedek = alindi; await saveNow(); return; }
-      const i = await DB.get('inspections', id); if (!i) return;
-      i.yedek = alindi; await DB.put('inspections', i);
-      if (!cur) kartNotuKaldir(id);
-    });
-  } catch (e) { alert('Yedek alınamadı: ' + (e?.message || 'bilinmeyen hata')); }
-  finally { yedekSuruyor = false; }
-}
-
-// Birden çok yedek dosyası aynı anda seçilebilir
-async function importFiles(files) {
-  let n = 0;
-  for (const f of files) if (await importFile(f, files.length > 1)) n++;
-  if (files.length > 1) toast(`${n} / ${files.length} denetim geri yüklendi.`, 3500);
-  route();
-}
-async function importFile(file, coklu) {
-  try {
-    const d = JSON.parse(await file.text());
-    if (d.format !== 'tesis-denetim' || !d.inspection?.id) throw new Error('Bu dosya bir denetim yedeği değil.');
-    const exists = await DB.get('inspections', d.inspection.id);
-    const copte = await DB.get('cop', 'd-' + d.inspection.id);   // silinmiş hâli bekliyorsa yerini yedek alır
-    if (exists && !confirm(`“${exists.tesis.ad}” denetimi bu cihazda zaten var. Yedekteki haliyle değiştirilsin mi?`)) return;
-    if (exists) for (const pid of await DB.photoIdsOf(exists.id)) await DB.del('photos', pid);
-    else if (copte) await copSil(copte);
-    d.inspection.yedek = Date.now();   // elde yedek dosyası var
-    // Yedekte programı varsa ve bu cihazda yoksa program da eklenir
-    if (d.program?.id && !(await DB.get('programs', d.program.id))) await DB.put('programs', d.program);
-    await DB.put('inspections', d.inspection);
-    for (const p of d.photos || []) await DB.put('photos', p);
-    if (!coklu) toast('Denetim geri yüklendi.');
-    return true;
-  } catch (e) { alert(`Yedek yüklenemedi${coklu ? ` (${file.name})` : ''}: ` + e.message); return false; }
-}
-
 async function deleteInspection(id) {
   const insp = await DB.get('inspections', id);
   if (!insp || !confirm(`“${insp.tesis.ad}” denetimi ve tüm fotoğrafları silinsin mi?\n\n30 gün “Son silinenler”de kalır, oradan geri alabilirsiniz.`)) return;
@@ -2216,6 +2133,8 @@ document.addEventListener('click', async e => {
   const km = t.closest('[data-kmenu]');
   for (const m of $$('.kmenu-l:not([hidden])')) if (m !== km?.nextElementSibling) { m.hidden = true; m.previousElementSibling.setAttribute('aria-expanded', false); }
   if (km) { const m = km.nextElementSibling; m.hidden = !m.hidden; km.setAttribute('aria-expanded', !m.hidden); return; }
+  const yk = t.closest('[data-yk-sus]');
+  if (yk) { const i = await DB.get('inspections', yk.dataset.ykSus); if (i) { delete i.yukleme; await DB.put('inspections', i); } kartNotuKaldir(yk.dataset.ykSus); return; }
   const ys = t.closest('[data-yd-sus]');
   if (ys) { const i = await DB.get('inspections', ys.dataset.ydSus); if (i) { i.yedekSus = Date.now(); await DB.put('inspections', i); } kartNotuKaldir(ys.dataset.ydSus); return; }
   const ca = t.closest('[data-cop-al]');

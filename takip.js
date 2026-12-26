@@ -318,7 +318,7 @@ async function takipCizelge() {
       satirlar: takipSirali(t).map(x => ({ belgeNo: x.belgeNo, ad: x.ad, yer: [x.ilce, x.il].filter(Boolean).join(' / '), tarih: fmtDate(tkTarihOf(x)), sonuc: x.sonuc, bitti: x.bitti })),
       imza: [t.kisi || 'Denetim elemanı', t.unvan]
     });
-    await dosyalariVer([file], sonuc => { if (sonuc === 'indirildi') toast('Çizelge indirildi.'); });
+    if (await tekDosyaVer(file, 'Çizelge hazır') === 'indirildi') toast('Çizelge indirildi.');
   } catch (e) { alert('Çizelge hazırlanamadı: ' + (e?.message || 'bilinmeyen hata')); }
 }
 
