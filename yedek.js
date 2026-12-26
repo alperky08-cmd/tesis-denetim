@@ -37,8 +37,9 @@ function dosyaIndir(file) {
 }
 // Hazır dosyayı verir. Sonuç: 'paylasildi' | 'indirildi' | 'iptal' | 'bol' (dosya bu telefona büyük geldi, daha küçüğü istenir).
 // file: tek dosya ya da dosya dizisi (toplu alma); dizide bolYazi, menü açılmayınca çıkan bölme düğmesinin yazısıdır.
+// devam: menü bir kez açıldıktan sonra "Kaydettim, devam et" düğmesi çıkar (iPhone kaydın bittiğini bildirmezse iş takılmasın).
 // hemen: menü dokunma beklemeden denenir (küçük dosyada fazladan dokunuş olmasın); olmazsa "Kaydet" düğmesi çıkar.
-function dosyaVer(ekran, file, { baslik, not = '', hemen = false, bolunur = false, bolYazi = 'Daha küçük parçalara böl', menusuz = false }) {
+function dosyaVer(ekran, file, { baslik, not = '', hemen = false, bolunur = false, bolYazi = 'Daha küçük parçalara böl', menusuz = false, devam = false, kapatYazi = 'Kapat' }) {
   const files = [].concat(file), indir = async () => { for (const [i, f] of files.entries()) { if (i) await new Promise(r => setTimeout(r, 700)); dosyaIndir(f); } };
   if (menusuz || !paylasilir(files)) return indir().then(() => 'indirildi');
   return new Promise(res => {
@@ -46,21 +47,22 @@ function dosyaVer(ekran, file, { baslik, not = '', hemen = false, bolunur = fals
     const son = s => { if (bitti) return; bitti = true; clearTimeout(sayac); res(s); };
     const ciz = sorun => ekran.dugmeler([
       ['Kaydet / Paylaş', () => ac(false), true],
+      ...(devam && tur ? [['Kaydettim, devam et', () => son('paylasildi')]] : []),
       ...(sorun && bolunur ? [[bolYazi, () => son('bol')]] : []),
       ...(sorun ? [['Menüsüz indir', () => { indir(); son('indirildi'); }]] : []),
-      ['Kapat', () => son('iptal')]
+      [kapatYazi, () => son('iptal')]
     ]);
     async function ac(oto) {
       const bu = ++tur;
       ekran.uyar(); clearTimeout(sayac);
-      sayac = setTimeout(() => { if (bitti) return; ciz(true); ekran.uyar('Kaydetme menüsü açılmadıysa aşağıdaki diğer yolları deneyin.'); }, MENU_BEKLE);
+      sayac = setTimeout(() => { if (bitti) return; ciz(true); ekran.uyar(devam ? 'Dosyaları kaydettiyseniz “Kaydettim, devam et”e basın. Kaydetme menüsü açılmadıysa diğer yolları deneyin.' : 'Kaydetme menüsü açılmadıysa aşağıdaki diğer yolları deneyin.'); }, MENU_BEKLE);
       try { await navigator.share({ files }); son('paylasildi'); }
       catch (e) {
         if (bitti || bu !== tur) return;
         clearTimeout(sayac);
         const m = String(e?.message || '');
         if (e?.name === 'NotAllowedError' && oto) return;   // hazırlık uzun sürdü: iPhone menüyü ancak yeni dokunuşla açar
-        if (e?.name === 'AbortError' && /cancel/i.test(m)) { if (oto) return son('iptal'); return ekran.uyar('Kaydedilmedi. Yeniden deneyebilirsiniz.'); }
+        if (e?.name === 'AbortError' && /cancel/i.test(m)) { if (oto) return son('iptal'); if (devam) ciz(false); return ekran.uyar(devam ? 'Menü kapandı. Kaydetmediyseniz yeniden deneyin, kaydettiyseniz “Kaydettim, devam et”e basın.' : 'Kaydedilmedi. Yeniden deneyebilirsiniz.'); }
         if (e?.name === 'AbortError' && /read/i.test(m) && bolunur) return son('bol');
         ciz(true);
         ekran.uyar(e?.name === 'InvalidStateError' ? 'Önceki kaydetme menüsü hâlâ açık görünüyor. “Menüsüz indir”i deneyin ya da uygulamayı kapatıp açın.'

@@ -754,10 +754,12 @@ function renderHomeList() {
       <div class="yil-body">${yillar[y].map(p => progCard(p, say[p.id] || 0)).join('')}</div>
     </section>`;
   }).join('');
-  const ps = programsiz ? `<div class="card pcard progsiz"><a class="pcard-a" href="#/p/-"><span class="prog-ic">🗂️</span><span class="prog-tx"><b>Programsız denetimler</b><span class="small muted">${programsiz} denetim • bir programa taşıyabilirsiniz</span></span></a><a class="pcard-ed" href="#/p/-/duzenle" aria-label="Adını değiştir" title="Adını değiştir">✎</a></div>` : '';
+  const ps = programsiz ? `<div class="card pcard progsiz"><a class="pcard-a" href="#/p/-"><span class="prog-ic">🗂️</span><span class="prog-tx"><b>Programsız denetimler</b><span class="small muted">${programsiz} denetim • bir programa taşıyabilirsiniz</span></span></a>${topluDugme('-', programsiz)}<a class="pcard-ed" href="#/p/-/duzenle" aria-label="Adını değiştir" title="Adını değiştir">✎</a></div>` : '';
   box.innerHTML = html + ps || '<div class="empty">Henüz denetim programı yok.<br>“Yeni denetim programı oluştur” ile başlayın,<br>tesis denetimlerini programın içinden başlatın.</div>';
 }
-const progCard = (p, n) => `<div class="card pcard"><a class="pcard-a" href="#/p/${p.id}"><span class="prog-ic">📁</span><span class="prog-tx"><b>${esc(p.ad)}</b><span class="small muted">Başlangıç: ${fmtDate(p.baslangic)} • ${n} denetim</span></span></a><a class="pcard-ed" href="#/p/${p.id}/duzenle" aria-label="Adını / tarihini değiştir" title="Adını / tarihini değiştir">✎</a></div>`;
+// Kalemin solundaki "Toplu al" düğmesi (toplu.js); içinde denetim yoksa çıkmaz
+const topluDugme = (pid, n) => n ? `<a class="pcard-ed pcard-tp" href="#/p/${pid}/toplu" aria-label="Toplu al: yedek, Word, PDF" title="Toplu al: yedek, Word, PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m-4.5-4.5L12 14l4.5-4.5M4 16v4h16v-4"/></svg><span>Toplu</span></a>` : '';
+const progCard = (p, n) => `<div class="card pcard"><a class="pcard-a" href="#/p/${p.id}"><span class="prog-ic">📁</span><span class="prog-tx"><b>${esc(p.ad)}</b><span class="small muted">Başlangıç: ${fmtDate(p.baslangic)} • ${n} denetim</span></span></a>${topluDugme(p.id, n)}<a class="pcard-ed" href="#/p/${p.id}/duzenle" aria-label="Adını / tarihini değiştir" title="Adını / tarihini değiştir">✎</a></div>`;
 
 /* ---------- Program sayfası ---------- */
 async function viewProgram(pr) {
@@ -771,7 +773,6 @@ async function viewProgram(pr) {
     <a class="btn primary block" href="#/yeni/${pr ? pr.id : ''}" style="margin-bottom:8px">+ Yeni denetim başlat</a>
     <a class="btn block eh-btn" href="#/eh/${pr ? pr.id : '-'}" style="margin-bottom:8px">📄 Eksik husus denetimi (Word'den yükle)</a>
     <a class="btn block eh-btn" href="#/ozel/${pr ? pr.id : '-'}" style="margin-bottom:12px">📝 Özel Denetim (kendi listeniz)</a>
-    ${list.length ? `<a class="btn block eh-btn" href="#/p/${pr ? pr.id : '-'}/toplu" style="margin-bottom:12px">🗂 Toplu al: yedek, Word, PDF (${list.length} tesis)</a>` : ''}
     ${list.map(i => inspCard(i, false)).join('') || '<div class="empty">Bu programda henüz denetim yok.<br>“Yeni denetim başlat” ile tesis denetimi ekleyin.</div>'}
     ${pr || list.length ? `<button type="button" class="btn danger block" data-prog-del style="margin-top:20px">${pr ? 'Programı sil' : 'Klasörü sil'}</button>
     <div class="card delpanel" id="delPanel" hidden>

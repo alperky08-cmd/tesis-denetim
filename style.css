@@ -285,6 +285,9 @@ html.kilitli body>*:not(.kilit){display:none!important}
 .pcard-a{flex:1;display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink);padding:12px 6px 12px 14px;min-width:0}
 .pcard-a:active,.pcard-ed:active{background:var(--soft,#f6f8f8)}
 .pcard-ed{flex:none;display:flex;align-items:center;justify-content:center;width:48px;text-decoration:none;color:var(--brand-t);font-size:calc(20px*var(--yazi,1));border-left:1px solid var(--line)}
+.pcard-tp{flex-direction:column;gap:2px;width:52px}
+.pcard-tp svg{width:calc(22px*var(--yazi,1));height:calc(22px*var(--yazi,1));fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pcard-tp span{font-size:calc(11px*var(--yazi,1));font-weight:600}
 .pcard.progsiz{border-left-color:var(--na);margin-top:14px}
 .delpanel{margin-top:10px;border-color:var(--line2,#f0c4bf)}
 .delpanel p{margin:6px 0 10px}
