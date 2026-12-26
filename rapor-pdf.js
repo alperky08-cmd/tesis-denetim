@@ -16,22 +16,6 @@
   const temiz = s => Array.from(s.normalize('NFC')).map(c => F().harf[c] ? c : /\s/u.test(c) ? ' ' : /[\p{Extended_Pictographic}\p{M}\p{Cf}\p{Cc}]/u.test(c) ? '' : '?').join('');
   const en = (s, k, p) => { let t = 0; for (const c of s) t += F(k).harf[c][1]; return t * p / 1000; };
 
-  // JPEG başlığından en, boy ve renk sayısı
-  async function jpegOlcu(blob) {
-    for (const son of [65536, blob.size]) {
-      const v = new DataView(await blob.slice(0, son).arrayBuffer());
-      if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) break;
-      for (let i = 2; i + 9 < v.byteLength;) {
-        if (v.getUint8(i) !== 0xFF) break;
-        const m = v.getUint8(i + 1);
-        if (m === 0xFF) { i++; continue; }
-        if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { h: v.getUint16(i + 5), w: v.getUint16(i + 7), renk: v.getUint8(i + 9) };
-        i += 2 + v.getUint16(i + 2);
-      }
-    }
-    throw new Error('fotoğraf okunamadı');
-  }
-
   /* ---- Rapor ağacından metin blokları ----
      Biçim: { k: kalın, r: renk, p: punto, z: zemin rengi (durum etiketi), koru: satır sonları ve boşluklar korunur }
      Blok: { parca: [{ s, ...biçim }], ust, alt, lh, orta, yasla } */
@@ -178,16 +162,18 @@
         });
       });
     }
-    let fotoNo = 0, fotoHata = 0;
+    let fotoNo = 0;
     async function fotoSatir(el) {
       const l = [];
       for (const img of el.querySelectorAll('img')) {
         try {
-          const veri = await fotoAl(img.dataset.pid), j = await jpegOlcu(veri), oran = j.w / j.h;
+          const veri = await fotoAl(img.dataset.pid), j = WORD.jpegOlcu(new Uint8Array(await veri.arrayBuffer()));
+          if (!j?.w || !j.h) throw new Error('JPEG değil');
+          const oran = j.w / j.h;
           const w = Math.min(EN, (EN - 3 * MM) / 2 * ayar.foto, 110 * MM * ayar.foto * oran, 250 * MM * oran);
           resimler.push({ ...j, veri }); l.push({ no: resimler.length - 1, w, h: w / oran });
-        } catch (e) { fotoHata++; console.warn('PDF fotoğrafı', img.dataset.pid, e); l.push({ w: 60 * MM, h: 12 * MM }); }
-        await ilerleme?.(++fotoNo);
+        } catch (e) { console.warn('PDF fotoğrafı', img.dataset.pid, e); l.push({ w: 60 * MM, h: 12 * MM }); }
+        ilerleme?.(++fotoNo);
       }
       if (!l.length) return;
       // Uç oranlı fotoğraflar yan yana sığmazsa satır küçülür
@@ -245,7 +231,7 @@
       b.ciz(y); y += b.h; onceki = b.alt;
     });
     const blob = CIZELGE.pdfYaz(sayfalar.map(s => ({ akis: s.l.join('\n'), resim: s.resim })), { R: F(false), B: F(true) }, ad, resimler);
-    return { file: new File([blob], `${ad}.pdf`, { type: 'application/pdf' }), fotoHata };
+    return new File([blob], `${ad}.pdf`, { type: 'application/pdf' });
   }
   window.RAPOR_PDF = { olustur };
 })();

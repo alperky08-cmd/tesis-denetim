@@ -87,7 +87,7 @@
     if (k && !k.raporDuzen) { for (const x of ['pdfOlcek', 'pdfYazi', 'pdfFoto']) k[x] = VARSAYILAN[x]; k.raporDuzen = 2; localStorage.setItem(ANAHTAR, JSON.stringify(k)); }
   } catch (e) {}
   window.AYAR = {
-    TEMALAR, VARSAYILAN, YAZI_TABAN, PDF_YAZI_TABAN,
+    TEMALAR, VARSAYILAN, YAZI_TABAN, PDF_YAZI_TABAN, PDF_TABAN,
     get: oku,
     set(degisen) { const a = { ...oku(), ...degisen }; try { localStorage.setItem(ANAHTAR, JSON.stringify(a)); } catch (e) {} uygula(a); return a; },
     // Kendi temaların silinmez; petrol silinmişse geri gelir

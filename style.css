@@ -613,3 +613,14 @@ html:has(.lightbox:not([hidden])){overflow:hidden}
 .dv-not:empty,.dep-ekran .dep-top:empty{display:none}
 .dv-uyari{border:1px solid var(--line2);border-radius:10px;padding:10px;font-weight:600}
 .dv-dugme{display:grid;gap:8px;margin-top:14px}
+
+/* Toplu alma sayfası (sw v58, toplu.js) */
+.tp-tur{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tp-liste{margin-top:12px;padding:4px 14px}
+.tp-s{display:flex;align-items:flex-start;gap:12px;padding:11px 0;border-top:1px solid var(--line);cursor:pointer}
+.tp-s:first-child{border-top:0}
+.tp-s input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--brand)}
+.tp-a{flex:1;min-width:0;overflow-wrap:anywhere}
+.tp-a>.small{display:block}
+.tp-ok{color:var(--ok-t)}
+.tp-uy{color:var(--ot-t)}

@@ -7,7 +7,6 @@
   const GENISLIK = 9638;                    // A4, 2 cm kenar boşluğu (twip)
   const HUCRE_PAY = 90;                     // hücrenin sağ ve sol iç boşluğu (twip)
   const EMU = 360000;                       // 1 cm
-  const FOTO_PX = 1600;                     // Word'e konan fotoğrafın uzun kenarı (dosya büyümesin)
   const RENK = { saglar: '2E7D32', saglamaz: 'C62828', aranmaz: '64748B', diger: 'B45F06' };
   const x = s => String(s).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -118,21 +117,36 @@
     }
     return h + '</w:tbl>';
   }
+  /* JPEG başlığından en ve boy; resmi açmadan okunur */
+  function jpegOlcu(u) {
+    if (u[0] !== 0xFF || u[1] !== 0xD8) return null;
+    for (let i = 2; i + 9 < u.length;) {
+      if (u[i] !== 0xFF) return null;
+      const m = u[i + 1]; if (m === 0xFF) { i++; continue; }
+      if (m >= 0xC0 && m <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(m)) return { h: u[i + 5] << 8 | u[i + 6], w: u[i + 7] << 8 | u[i + 8], renk: u[i + 9] };
+      i += 2 + (u[i + 2] << 8 | u[i + 3]);
+    }
+    return null;
+  }
+  /* Word "Resim Olarak Kaydet"te fotoğrafı belgede göründüğü ölçüye küçültebiliyor. JPEG'in çözünürlük bilgisi (dpi) belgedeki
+     boyuta denk yazılır ki fotoğraf Word'de %100 ölçekte sayılsın. Görüntü verisi değişmez. */
+  function dpiYaz(u, dpi) {
+    const jfif = u[2] === 0xFF && u[3] === 0xE0 && String.fromCharCode(...u.slice(6, 10)) === 'JFIF';
+    const bas = [0xFF, 0xE0, 0, 16, 0x4A, 0x46, 0x49, 0x46, 0, 1, 1, 1, dpi >> 8, dpi & 255, dpi >> 8, dpi & 255, 0, 0];
+    if (!jfif) { const y = new Uint8Array(u.length + bas.length); y.set(u.slice(0, 2)); y.set(bas, 2); y.set(u.slice(2), 2 + bas.length); return y; }
+    const y = u.slice(); y[13] = 1; y[14] = y[16] = dpi >> 8; y[15] = y[17] = dpi & 255; return y;
+  }
+  // c.fotoAl(id): fotoğrafın JPEG'i, Blob (app.js raporFoto); burada yeniden sıkıştırılmaz
   async function resim(img, c) {
-    const i = new Image(); i.src = img.src;
-    try { await i.decode(); } catch (e) { return kos('[Fotoğraf okunamadı]', { renk: RENK.saglamaz }); }
-    const r = Math.min(1, FOTO_PX / Math.max(i.naturalWidth, i.naturalHeight));
-    const cv = document.createElement('canvas'); cv.width = Math.round(i.naturalWidth * r); cv.height = Math.round(i.naturalHeight * r);
-    const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, cv.width, cv.height);
-    const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.82));
-    const oran = cv.width / cv.height; cv.width = cv.height = 0;   // iPhone'da tuval belleği hemen boşalsın
-    if (!blob) return kos('[Fotoğraf okunamadı]', { renk: RENK.saglamaz });
-    const n = ++c.foto.n;
-    c.zip.ekle(`word/media/foto${n}.jpg`, new Uint8Array(await blob.arrayBuffer()));
-    c.ilerleme?.(n);
+    let u, o;
+    try { u = new Uint8Array(await (await c.fotoAl(img.dataset.pid)).arrayBuffer()); o = jpegOlcu(u); } catch (e) { console.warn('Word fotoğrafı', img.dataset.pid, e); }
+    if (!o || !o.w || !o.h) return kos('[Fotoğraf okunamadı]', { renk: RENK.saglamaz });
+    const oran = o.w / o.h, n = ++c.foto.n;
     // %100: en fazla 8,3 x 11 cm, yani satırda 2, sayfada 4 fotoğraf
     const wc = Math.min(16.9, 8.3 * c.fotoOran, Math.min(24, 11 * c.fotoOran) * oran), hc = wc / oran;
     const cx = Math.round(wc * EMU), cy = Math.round(hc * EMU);
+    c.zip.ekle(`word/media/foto${n}.jpg`, dpiYaz(u, Math.min(65535, Math.max(1, Math.round(o.w / (wc / 2.54))))));
+    c.ilerleme?.(n);
     return cizim(`rF${n}`, n, `Fotoğraf ${n}`, cx, cy);
   }
 
@@ -145,20 +159,22 @@
     stil('Heading3', 'heading 3', '<w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="2"/>', '<w:b/><w:sz w:val="22"/>') + '</w:styles>';
 
   // rapor: ekrandaki .report öğesi; fotoOran: 1 = en fazla 11 cm yükseklik
-  async function olustur(rapor, { ad, fotoOran = 1, ilerleme } = {}) {
+  async function olustur(rapor, { ad, fotoAl, fotoOran = 1, ilerleme } = {}) {
     const zip = new Zip(), foto = { n: 0 };
-    const parcalar = await bloklar(rapor, {}, { zip, foto, fotoOran, ilerleme, bosluk: { n: 0 } });
+    const parcalar = await bloklar(rapor, {}, { zip, foto, fotoAl, fotoOran, ilerleme, bosluk: { n: 0 } });
     let govde = '', onceki = false;
     for (const p of parcalar) { const t = p.startsWith('<w:tbl>'); if (t && onceki) govde += par('', { ara: 0 }); govde += p; onceki = t; }   // yan yana iki tablo Word'de birleşmesin
     const renk = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim().replace('#', '').toUpperCase() || '0F4C5C';
     const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PR = 'http://schemas.openxmlformats.org/package/2006/relationships';
-    zip.ekle('[Content_Types].xml', `${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`);
+    zip.ekle('[Content_Types].xml', `${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>`);
     zip.ekle('_rels/.rels', `${X}<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`);
-    zip.ekle('word/_rels/document.xml.rels', `${X}<Relationships xmlns="${PR}"><Relationship Id="rS" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rS1" Type="${R}/image" Target="media/bosluk.png"/>${Array.from({ length: foto.n }, (_, i) => `<Relationship Id="rF${i + 1}" Type="${R}/image" Target="media/foto${i + 1}.jpg"/>`).join('')}</Relationships>`);
+    zip.ekle('word/_rels/document.xml.rels', `${X}<Relationships xmlns="${PR}"><Relationship Id="rS" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rA" Type="${R}/settings" Target="settings.xml"/><Relationship Id="rS1" Type="${R}/image" Target="media/bosluk.png"/>${Array.from({ length: foto.n }, (_, i) => `<Relationship Id="rF${i + 1}" Type="${R}/image" Target="media/foto${i + 1}.jpg"/>`).join('')}</Relationships>`);
     zip.ekle('word/styles.xml', stiller(renk));
+    // Belge Word'de kaydedilince fotoğraflar kendiliğinden küçültülmesin
+    zip.ekle('word/settings.xml', `${X}<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:doNotAutoCompressPictures/></w:settings>`);
     zip.ekle('word/media/bosluk.png', Uint8Array.from(atob(SAYDAM), k => k.charCodeAt(0)));
     zip.ekle('word/document.xml', `${X}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${R}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${govde}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`);
     return zip.bitir(ad, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   }
-  window.WORD = { olustur };
+  window.WORD = { olustur, jpegOlcu };
 })();
