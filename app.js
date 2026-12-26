@@ -1599,7 +1599,7 @@ async function savePhoto(p) {
   const blob = await (await fetch(p.data)).blob();
   const file = new File([blob], name, { type: 'image/jpeg' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;
@@ -2072,12 +2072,13 @@ async function yedekDosyasi(id, adlar) {
   }
   return new File([blob, ']}'], name, { type: 'application/json' });
 }
+// share'e title/text verme: iPhone "Dosyalar'a Kaydet"te onu ayrıca "metin" adlı bir dosya olarak kaydediyor.
 // Dosyaları paylaşım menüsüyle (iPhone: "Dosyalar'a Kaydet") verir; olmazsa ayrı ayrı indirir.
 // bitti('paylasildi' | 'iptal' | 'indirildi'). Hazırlık uzun sürünce iPhone paylaşım menüsünü kendiliğinden açtırmaz;
 // o zaman "Kaydet" düğmeli bildirim çıkar, menü düğmeyle açılır.
 async function dosyalariVer(files, bitti = () => {}) {
   if (navigator.canShare && navigator.canShare({ files })) {
-    try { await navigator.share({ files, ...(files.length === 1 ? { title: files[0].name } : {}) }); return bitti('paylasildi'); }
+    try { await navigator.share({ files }); return bitti('paylasildi'); }
     catch (e) {
       if (e.name === 'AbortError') return bitti('iptal');
       if (e.name === 'NotAllowedError') return toast('Dosya hazır.', 120000, ['Kaydet', () => dosyalariVer(files, bitti)]);
