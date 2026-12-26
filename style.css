@@ -600,3 +600,8 @@ html:has(.lightbox:not([hidden])){overflow:hidden}
 .dep-f{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;padding:4px 0 10px}
 .dep-f figure{margin:0;display:flex;flex-direction:column;gap:4px;text-align:center}
 .dep-f img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--line)}
+
+/* Yedek / dosya kaydetme ekranı (sw v54, yedek.js) */
+.dv-not:empty,.dep-ekran .dep-top:empty{display:none}
+.dv-uyari{border:1px solid var(--line2);border-radius:10px;padding:10px;font-weight:600}
+.dv-dugme{display:grid;gap:8px;margin-top:14px}
