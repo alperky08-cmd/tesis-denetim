@@ -8,7 +8,7 @@
 const YEDEK_PARCA = 80e6, YEDEK_EN_AZ = 10e6;   // bir parçanın hedef boyutu; menü açılmazsa yarıya iner
 const MENU_BEKLE = 10000;
 const mb = b => b < 1e6 ? 'yaklaşık 1 MB' : `${Math.round(b / 1e6)} MB`;
-const paylasilir = f => { try { return !!navigator.canShare?.({ files: [f] }); } catch { return false; } };
+const paylasilir = f => { try { return !!navigator.canShare?.({ files: [].concat(f) }); } catch { return false; } };
 
 function dosyaEkrani(baslik) {
   const el = document.createElement('div'); el.className = 'dep-ekran noprint';
@@ -36,23 +36,25 @@ function dosyaIndir(file) {
   setTimeout(() => URL.revokeObjectURL(a.href), 300000);
 }
 // Hazır dosyayı verir. Sonuç: 'paylasildi' | 'indirildi' | 'iptal' | 'bol' (dosya bu telefona büyük geldi, daha küçüğü istenir).
+// file: tek dosya ya da dosya dizisi (toplu alma); dizide bolYazi, menü açılmayınca çıkan bölme düğmesinin yazısıdır.
 // hemen: menü dokunma beklemeden denenir (küçük dosyada fazladan dokunuş olmasın); olmazsa "Kaydet" düğmesi çıkar.
-function dosyaVer(ekran, file, { baslik, not = '', hemen = false, bolunur = false }) {
-  if (!paylasilir(file)) { dosyaIndir(file); return Promise.resolve('indirildi'); }
+function dosyaVer(ekran, file, { baslik, not = '', hemen = false, bolunur = false, bolYazi = 'Daha küçük parçalara böl' }) {
+  const files = [].concat(file), indir = async () => { for (const [i, f] of files.entries()) { if (i) await new Promise(r => setTimeout(r, 700)); dosyaIndir(f); } };
+  if (!paylasilir(files)) { indir(); return Promise.resolve('indirildi'); }
   return new Promise(res => {
     let sayac, tur = 0, bitti = false;
     const son = s => { if (bitti) return; bitti = true; clearTimeout(sayac); res(s); };
     const ciz = sorun => ekran.dugmeler([
       ['Kaydet / Paylaş', () => ac(false), true],
-      ...(sorun && bolunur ? [['Daha küçük parçalara böl', () => son('bol')]] : []),
-      ...(sorun ? [['Menüsüz indir', () => { dosyaIndir(file); son('indirildi'); }]] : []),
+      ...(sorun && bolunur ? [[bolYazi, () => son('bol')]] : []),
+      ...(sorun ? [['Menüsüz indir', () => { indir(); son('indirildi'); }]] : []),
       ['Kapat', () => son('iptal')]
     ]);
     async function ac(oto) {
       const bu = ++tur;
       ekran.uyar(); clearTimeout(sayac);
       sayac = setTimeout(() => { if (bitti) return; ciz(true); ekran.uyar('Kaydetme menüsü açılmadıysa aşağıdaki diğer yolları deneyin.'); }, MENU_BEKLE);
-      try { await navigator.share({ files: [file] }); son('paylasildi'); }
+      try { await navigator.share({ files }); son('paylasildi'); }
       catch (e) {
         if (bitti || bu !== tur) return;
         clearTimeout(sayac);
@@ -65,7 +67,7 @@ function dosyaVer(ekran, file, { baslik, not = '', hemen = false, bolunur = fals
           : `Kaydetme menüsü açılamadı${m ? ` (${m})` : ''}. Aşağıdaki diğer yolları deneyin.`);
       }
     }
-    ekran.yaz(baslik, mb(file.size), not); ekran.uyar(); ciz(false);
+    ekran.yaz(baslik, mb(files.reduce((a, f) => a + f.size, 0)), not); ekran.uyar(); ciz(false);
     if (hemen) ac(true);
   });
 }

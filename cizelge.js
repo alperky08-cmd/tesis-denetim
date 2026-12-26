@@ -92,20 +92,22 @@
     return { sayfalar, yalniz: satirSayfa < sayfalar.length };
   }
 
-  /* ---- PDF dosya yapısı ---- */
-  function pdfYaz(sayfalar, yazi, ad) {
+  /* ---- PDF dosya yapısı ----
+     sayfalar: sayfa içeriği (metin) ya da { akis, resim: [resim sırası] }; içerikte resim /I<sıra> adıyla çizilir.
+     yazi: { kısa ad: yazı tipi }; resimler: [{ w, h, renk: 1|3, veri: JPEG Blob }]. JPEG olduğu gibi konur, yeniden sıkıştırılmaz. */
+  function pdfYaz(sayfalar, yazi, ad, resimler = []) {
     const enc = new TextEncoder(), parca = [], yer = []; let konum = 0;
-    const ekle = v => { const u = typeof v === 'string' ? enc.encode(v) : v; parca.push(u); konum += u.length; };
+    const ekle = v => { const u = typeof v === 'string' ? enc.encode(v) : v; parca.push(u); konum += u.size ?? u.length; };
     const nesne = (n, ...ic) => { yer[n] = konum; ekle(`${n} 0 obj\n`); ic.forEach(ekle); ekle('\nendobj\n'); };
-    const akis = (n, v, ek = '') => { const u = typeof v === 'string' ? enc.encode(v) : v; nesne(n, `<< /Length ${u.length}${ek} >>\nstream\n`, u, '\nendstream'); };
+    const akis = (n, v, ek = '') => { const u = typeof v === 'string' ? enc.encode(v) : v; nesne(n, `<< /Length ${u.size ?? u.length}${ek} >>\nstream\n`, u, '\nendstream'); };
     const utf16 = s => 'FEFF' + Array.from({ length: s.length }, (_, i) => s.charCodeAt(i).toString(16).padStart(4, '0')).join('');
     ekle('%PDF-1.5\n'); ekle(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 10]));
-    const ILK = 14;   // 1 katalog, 2 sayfalar, 3 bilgi, 4–13 yazı tipleri (5'er nesne)
+    const tipler = Object.keys(yazi), ILK = 4 + 5 * tipler.length, RES = ILK + 2 * sayfalar.length;   // 1 katalog, 2 sayfalar, 3 bilgi, sonra yazı tipleri (5'er nesne), sayfalar, resimler
     nesne(1, '<< /Type /Catalog /Pages 2 0 R /Lang (tr-TR) >>');
     nesne(2, `<< /Type /Pages /Count ${sayfalar.length} /Kids [${sayfalar.map((_, i) => `${ILK + 2 * i} 0 R`).join(' ')}] >>`);
     nesne(3, `<< /Title <${utf16(ad)}> >>`);
     Object.entries(yazi).forEach(([k, f], i) => {
-      const a = 4 + i * 5, isim = `AAAAA${k}+LiberationSerif${k === 'B' ? '-Bold' : ''}`;
+      const a = 4 + i * 5, isim = `AAAAA${k}+${f.ad || 'LiberationSerif'}${k === 'B' ? '-Bold' : ''}`;
       const g = Object.entries(f.harf).map(([h, [id, w]]) => [id, w, h]).sort((p, q) => p[0] - q[0]);
       const v = Uint8Array.from(atob(f.veri), h => h.charCodeAt(0));
       nesne(a, `<< /Type /Font /Subtype /Type0 /BaseFont /${isim} /Encoding /Identity-H /DescendantFonts [${a + 1} 0 R] /ToUnicode ${a + 4} 0 R >>`);
@@ -118,12 +120,14 @@
       akis(a + 4, cm + 'endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend');
     });
     sayfalar.forEach((s, i) => {
-      nesne(ILK + 2 * i, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${EN} ${BOY}] /Resources << /Font << /R 4 0 R /B 9 0 R >> >> /Contents ${ILK + 2 * i + 1} 0 R >>`);
-      akis(ILK + 2 * i + 1, s);
+      const r = s.resim?.length ? ` /XObject << ${s.resim.map(j => `/I${j} ${RES + j} 0 R`).join(' ')} >>` : '';
+      nesne(ILK + 2 * i, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${EN} ${BOY}] /Resources << /Font << ${tipler.map((k, j) => `/${k} ${4 + 5 * j} 0 R`).join(' ')} >>${r} >> /Contents ${ILK + 2 * i + 1} 0 R >>`);
+      akis(ILK + 2 * i + 1, s.akis ?? s);
     });
+    resimler.forEach((r, j) => akis(RES + j, r.veri, ` /Type /XObject /Subtype /Image /Width ${r.w} /Height ${r.h} /ColorSpace /Device${r.renk === 1 ? 'Gray' : 'RGB'} /BitsPerComponent 8 /Filter /DCTDecode`));
     const bas = konum, N = yer.length;
     ekle(`xref\n0 ${N}\n0000000000 65535 f \n${Array.from({ length: N - 1 }, (_, i) => String(yer[i + 1]).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${N} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${bas}\n%%EOF\n`);
     return new Blob(parca);
   }
-  window.CIZELGE = { olustur };
+  window.CIZELGE = { olustur, pdfYaz };
 })();

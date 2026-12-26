@@ -1637,8 +1637,8 @@ function eksiklikler(insp) {
   return out.map((e, n) => el[e.key]?.trim() ? { ...e, n: n + 1, metin: el[e.key].trim(), tur: 'elle' } : { ...e, n: n + 1, metin: e.oto });
 }
 const tutanakSatir = e => `${e.n}. ${e.metin}${e.dayanak ? ` (${e.dayanak})` : ''}`;
-function tutanakHTML() {
-  const ek = eksiklikler(cur);
+function tutanakHTML(insp = cur) {
+  const ek = eksiklikler(insp);
   if (!ek.length) return `<p class="muted">Yok</p>`;
   return `<div class="tt-bar noprint">
       <button type="button" class="btn sm" data-act="tt-copy">Tutanağa kopyala</button>
@@ -1670,7 +1670,11 @@ async function tutanakKopyala() {
 }
 
 /* ---------- Rapor ---------- */
-function viewReport() {
+// PDF ve Word dosyasının adı: tesis adı + tarih
+const raporAdi = insp => `${(insp.tesis.ad || 'Tesis').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - Denetim raporu${insp.tarih ? ' ' + fmtDate(insp.tarih) : ''}`;
+// Rapor belgesi (.report) ve ekranda üstünde görünen uyarı. Açık denetime bağlı değildir: toplu alma da (toplu.js) bununla çalışır.
+// cur: denetim, curPhotos: { maddeId: [hafif kayıt] }
+function raporHTML(cur, curPhotos) {
   const s = stats(cur);
   const t = cur.tesis;
   const items = allItems(cur);
@@ -1719,19 +1723,8 @@ function viewReport() {
 
   const listStats = l => { const c = { saglar: 0, saglamaz: 0, aranmaz: 0, diger: 0, bos: 0, total: 0 };
     for (const i of listSections(cur, l).flatMap(x => x.items)) { c.total++; const st = ans(i.id).status; st ? c[st]++ : c.bos++; } return c; };
-  setHeader('Denetim raporu', `#/d/${cur.id}`);
-  // PDF kaydederken önerilen dosya adı (ve Word dosyasının adı) sayfa başlığından gelir: tesis adı + tarih
-  document.title = `${(t.ad || 'Tesis').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - Denetim raporu${cur.tarih ? ' ' + fmtDate(cur.tarih) : ''}`;
-  $('#app').innerHTML = `
-  <div class="rep-actions noprint">
-    <button class="btn primary" data-act="print">Yazdır / PDF kaydet</button>
-    <button type="button" class="btn" data-act="word">Word olarak al</button>
-    <button class="btn" data-export="${cur.id}">Yedekle / Paylaş</button>
-    <a class="btn" href="#/d/${cur.id}">Listeye dön</a>
-  </div>
-  ${s.bos || eksikGerekce || ilvBos || ilvEksik ? `<div class="alert noprint">
-    ${s.bos ? `${s.bos} madde henüz değerlendirilmedi; bunlar raporda yer almaz.${gizliIz ? ` (${gizliIz} tanesinde not veya fotoğraf var.)` : ''} ` : ''}${eksikGerekce ? `${eksikGerekce} “Uygun değil/Diğer” maddesinde gerekçe eksik. ` : ''}${ilvBos ? `${ilvBos} ilave hususta durum seçilmedi. ` : ''}${ilvEksik ? `${ilvEksik} “Uygun değil” ilave hususta açıklama eksik.` : ''}</div>` : ''}
-  <div class="report">
+  const uyari = `${s.bos ? `${s.bos} madde henüz değerlendirilmedi; bunlar raporda yer almaz.${gizliIz ? ` (${gizliIz} tanesinde not veya fotoğraf var.)` : ''} ` : ''}${eksikGerekce ? `${eksikGerekce} “Uygun değil/Diğer” maddesinde gerekçe eksik. ` : ''}${ilvBos ? `${ilvBos} ilave hususta durum seçilmedi. ` : ''}${ilvEksik ? `${ilvEksik} “Uygun değil” ilave hususta açıklama eksik.` : ''}`.trim();
+  const html = `<div class="report">
     <h1>${ehOnly(cur) ? 'EKSİK HUSUS DENETİM RAPORU' : 'TURİZM TESİSİ DENETİM RAPORU'}</h1>
     <div class="sub">${ehLists(cur).length ? ehLists(cur).map(l => `${esc(ehRef(ehOf(cur, l)))}nda tespit edilen eksikliklerin kontrolü`).join('<br>') + (lists.some(l => !isEH(l)) ? '<br>' + esc(lists.filter(l => !isEH(l)).map(l => listTitle(cur, l)).join(' • ')) : '') : esc(lists.map(l => listTitle(cur, l)).join(' • '))}</div>
 
@@ -1745,7 +1738,7 @@ function viewReport() {
     ${kapRaporHTML(cur)}
 
     <h2>2. ${ehOnly(cur) ? 'Giderilmediği tespit edilen eksiklikler' : 'Tespit edilen eksiklikler'}</h2>
-    <div id="tutanak">${tutanakHTML()}</div>
+    <div id="tutanak">${tutanakHTML(cur)}</div>
 
     <h2>3. Özet</h2>
     <table class="sum">
@@ -1775,7 +1768,22 @@ function viewReport() {
     <div class="sign">
       <div>Denetim elemanı<span>İmza</span></div>
     </div>
+  </div>`;
+  return { html, uyari };
+}
+function viewReport() {
+  const { html, uyari } = raporHTML(cur, curPhotos);
+  setHeader('Denetim raporu', `#/d/${cur.id}`);
+  document.title = raporAdi(cur);   // PDF kaydederken önerilen dosya adı sayfa başlığından gelir
+  $('#app').innerHTML = `
+  <div class="rep-actions noprint">
+    <button class="btn primary" data-act="print">Yazdır / PDF kaydet</button>
+    <button type="button" class="btn" data-act="word">Word olarak al</button>
+    <button class="btn" data-export="${cur.id}">Yedekle / Paylaş</button>
+    <a class="btn" href="#/d/${cur.id}">Listeye dön</a>
   </div>
+  ${uyari ? `<div class="alert noprint">${uyari}</div>` : ''}
+  ${html}
   <div class="git-btns noprint">
     <button type="button" class="git-btn" data-git="bas" aria-label="Rapor başına çık">⬆</button>
     <button type="button" class="git-btn sonuc" data-git="sonuc">⬇ Sonuç</button>
