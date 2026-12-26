@@ -1628,17 +1628,17 @@ async function savePhoto(p) {
 const ilkBuyuk = x => x ? x[0].toLocaleUpperCase('tr') + x.slice(1) : x;
 const ilkKucuk = x => !x || /^(Bakanlık|Yönetmeli|Tebliğ|Türkiye|[A-ZÇĞİÖŞÜ]{2,})/.test(x) ? x : x[0].toLocaleLowerCase('tr') + x.slice(1);
 const dayanakOf = sec => sec.liste === 'evraklar' ? '' : /^T/.test(String(sec.madde)) ? `Tebliğ Md. ${String(sec.madde).slice(1)}` : `Yönetmelik Md. ${sec.madde}`;
-// Uygun bulunmayan her madde ve ilave husus için rapor satırı. Hiçbir yerde cümle kurulmaz: "not / madde metni";
+// Uygun bulunmayan (durum 'diger' verilirse "Diğer" işaretli) her madde ve ilave husus için rapor satırı. Hiçbir yerde cümle kurulmaz: "not / madde metni";
 // not yoksa yalnız madde metni. tur: 'oto' ya da 'elle' (denetçi raporda düzenledi)
 const sonsuz = x => String(x || '').trim().replace(/[.\s]+$/, '');
 const raporSatiri = (not, metin) => [sonsuz(not), sonsuz(metin)].filter(Boolean).map(ilkBuyuk).join(' / ') + '.';
-function eksiklikler(insp) {
+function eksiklikler(insp, durum = 'saglamaz') {
   const out = [];
   for (const l of inspLists(insp)) {
     if (needsLevel(insp, l)) continue;
     for (const sec of listSections(insp, l)) for (const i of sec.items) {
       const a = insp.answers[i.id] || {};
-      if (a.status !== 'saglamaz') continue;
+      if (a.status !== durum) continue;
       const yok = i.kalemler ? i.kalemler.filter((_, x) => (a.kalem || {})[x] === 'yok') : [];
       const metin = `${i.ust ? i.ust + '; ' : ''}${sonsuz(i.text)}${yok.length ? ': ' + yok.map(ilkKucuk).join(', ') : ''}`;
       const e = isEH(l) && ehOf(insp, l);
@@ -1646,26 +1646,30 @@ function eksiklikler(insp) {
         : isOZ(l) ? `${inspLists(insp).length > 1 ? listShort(l) + ' ' : ''}Md. ${i.no}` : dayanakOf(sec);
       out.push({ key: i.id, oto: raporSatiri(a.note, metin), tur: 'oto', dayanak });
     }
-    for (const x of ilvOf(insp, l)) if (x.status === 'saglamaz') out.push({ key: x.id, oto: raporSatiri(x.note, x.baslik || (x.note?.trim() ? '' : 'İlave husus')), tur: 'oto', dayanak: '' });
+    for (const x of ilvOf(insp, l)) if (x.status === durum) out.push({ key: x.id, oto: raporSatiri(x.note, x.baslik || (x.note?.trim() ? '' : 'İlave husus')), tur: 'oto', dayanak: '' });
   }
   const el = insp.tutanak || {};
   return out.map((e, n) => el[e.key]?.trim() ? { ...e, n: n + 1, metin: el[e.key].trim(), tur: 'elle' } : { ...e, n: n + 1, metin: e.oto });
 }
 const tutanakSatir = e => `${e.n}. ${e.metin}${e.dayanak ? ` (${e.dayanak})` : ''}`;
-function tutanakHTML() {
-  const ek = eksiklikler(cur);
-  if (!ek.length) return `<p class="muted">Yok</p>`;
-  return `<div class="tt-bar noprint">
-      <button type="button" class="btn sm" data-act="tt-copy">Tutanağa kopyala</button>
-      <span class="muted small">Satırlar “notunuz / madde metni” biçimindedir. İstediğinizi “Düzenle” ile değiştirebilirsiniz.</span>
-    </div>
-    <ol class="tutanak">${ek.map(e => `<li class="tt-${e.tur}" data-tt="${e.key}">
+const tutanakListe = ek => `<ol class="tutanak">${ek.map(e => `<li class="tt-${e.tur}" data-tt="${e.key}">
       <span class="tt-no">${e.n}.</span><span class="tt-m">${esc(e.metin)}</span>${e.dayanak ? ` <span class="tt-d">(${esc(e.dayanak)})</span>` : ''}
       <span class="tt-act noprint"><button type="button" class="tbtn" data-act="tt-ed">✎ Düzenle</button>${e.tur === 'elle' ? '<span class="muted small"> elle düzenlendi</span>' : ''}</span>
     </li>`).join('')}</ol>`;
+// Uygun değil listesi, altında ayrı başlıkla ve kendi numarasıyla "Diğer" işaretliler (yoksa başlık da çıkmaz)
+function tutanakHTML(insp = cur) {
+  const ek = eksiklikler(insp), dg = eksiklikler(insp, 'diger');
+  return `${ek.length || dg.length ? `<div class="tt-bar noprint">
+      ${ek.length ? '<button type="button" class="btn sm" data-act="tt-copy">Tutanağa kopyala</button>' : ''}
+      <span class="muted small">Satırlar “notunuz / madde metni” biçimindedir. İstediğinizi “Düzenle” ile değiştirebilirsiniz.</span>
+    </div>` : ''}
+    ${ek.length ? tutanakListe(ek) : '<p class="muted">Yok</p>'}
+    ${dg.length ? `<h3>“Diğer” olarak işaretlenen hususlar</h3>
+    <div class="tt-bar noprint"><button type="button" class="btn sm" data-act="tt-copy" data-durum="diger">Bu listeyi kopyala</button></div>
+    ${tutanakListe(dg)}` : ''}`;
 }
 function tutanakDuzenle(li) {
-  const key = li.dataset.tt, e = eksiklikler(cur).find(x => x.key === key); if (!e) return;
+  const key = li.dataset.tt, e = [...eksiklikler(cur), ...eksiklikler(cur, 'diger')].find(x => x.key === key); if (!e) return;
   li.classList.add('tt-edit');
   li.innerHTML = `<textarea class="tt-ta" rows="4">${esc(e.metin)}</textarea>
     <div class="tt-btns"><button type="button" class="btn sm primary" data-act="tt-save">Kaydet</button>
@@ -1674,14 +1678,14 @@ function tutanakDuzenle(li) {
   const ta = $('textarea', li); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
 }
 function tutanakYenile() { const b = $('#tutanak'); if (b) b.innerHTML = tutanakHTML(); }
-async function tutanakKopyala() {
-  const metin = eksiklikler(cur).map(tutanakSatir).join('\n');
+async function tutanakKopyala(durum = 'saglamaz') {
+  const metin = eksiklikler(cur, durum).map(tutanakSatir).join('\n');
   try { await navigator.clipboard.writeText(metin); }
   catch {
     const ta = document.createElement('textarea'); ta.value = metin; document.body.appendChild(ta); ta.select();
     document.execCommand('copy'); ta.remove();
   }
-  toast('Eksiklik listesi kopyalandı. Tutanağa yapıştırabilirsiniz.');
+  toast(durum === 'diger' ? '“Diğer” listesi kopyalandı.' : 'Eksiklik listesi kopyalandı. Tutanağa yapıştırabilirsiniz.');
 }
 
 /* ---------- Rapor ---------- */
@@ -2382,7 +2386,7 @@ document.addEventListener('click', async e => {
   if (t.closest('[data-act="word"]')) return raporWord();
   if (t.closest('[data-act="print"]')) return raporYazdir();
   const tli = t.closest('.tutanak li');
-  if (t.closest('[data-act="tt-copy"]')) return tutanakKopyala();
+  if (t.closest('[data-act="tt-copy"]')) return tutanakKopyala(t.closest('[data-act="tt-copy"]').dataset.durum);
   if (tli && t.closest('[data-act="tt-ed"]')) return tutanakDuzenle(tli);
   if (tli && t.closest('[data-act="tt-save"], [data-act="tt-auto"]')) {
     const v = t.closest('[data-act="tt-auto"]') ? '' : $('textarea', tli).value.trim();
