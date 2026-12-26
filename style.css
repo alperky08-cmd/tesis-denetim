@@ -201,7 +201,6 @@ mark{background:#ffe58a;color:#1d1300;border-radius:2px;padding:0 1px}
   .report h2{break-after:avoid}
   .report tr{break-inside:avoid}
   .gd-print{display:block!important}
-  .rphotos img{width:auto;max-width:100%;height:calc(110mm * var(--pdffoto,1));max-height:250mm;object-fit:contain;margin:0 auto}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 
@@ -368,10 +367,16 @@ html.kilitli body>*:not(.kilit){display:none!important}
 /* Yazdırma: Safari esnek kutu (flex) içindeki resmi sayfa sonunda bölüyor. Yazdırırken fotoğraf listesi düz blok,
    her fotoğraf kendi kutusunda ve satır içi resim olarak durur; sığmayan fotoğraf bütün hâlinde alt sayfaya geçer. */
 .rfoto{margin:0}
+.rsatir{display:contents}
 @media print{
   .rphotos{display:block!important}
-  .rfoto{display:block;break-inside:avoid;page-break-inside:avoid;text-align:center;margin:0 0 calc(8px*var(--aralik,1));padding-top:calc(2px*var(--aralik,1))}
-  .rfoto img,.rphotos .rfoto img{display:inline-block;vertical-align:top;width:auto;max-width:100%;height:calc(110mm * var(--pdffoto,1));max-height:250mm;object-fit:contain;margin:0;break-inside:avoid;page-break-inside:avoid}
+  /* Satır düz blok, fotoğraflar içinde satır içi resim: Safari satırı bölmez. Aralarında 3 mm boşluk (sw v56).
+     --oran: en / boy (app.js). Genişlik verilir, yükseklik orandan çıkar; fotoğraf kırpılmaz, esnemez. */
+  .rsatir{display:block;white-space:nowrap;font-size:0;line-height:0;text-align:center;break-inside:avoid;page-break-inside:avoid;padding-top:1mm;margin:0 0 2mm}
+  .rfoto{display:inline}
+  .rfoto+.rfoto img{margin-left:3mm}
+  .rfoto img,.rphotos .rfoto img{display:inline-block;vertical-align:top;height:auto;margin-right:0;break-inside:avoid;page-break-inside:avoid;
+    width:min(100%,calc((100% - 3mm)/2*var(--pdffoto,1)),calc(110mm*var(--pdffoto,1)*var(--oran,.75)),calc(250mm*var(--oran,.75)))}
 }
 
 /* Görünüm ayarları (sw v28): boyut çubuğu ve tema renkleri. Değerler ayar.js'de html'e yazılır. */
@@ -608,3 +613,15 @@ html:has(.lightbox:not([hidden])){overflow:hidden}
 .dv-not:empty,.dep-ekran .dep-top:empty{display:none}
 .dv-uyari{border:1px solid var(--line2);border-radius:10px;padding:10px;font-weight:600}
 .dv-dugme{display:grid;gap:8px;margin-top:14px}
+
+/* Toplu alma sayfası (sw v58, toplu.js) */
+.tp-tur{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tp-liste{margin-top:12px;padding:4px 14px}
+.tp-s{display:flex;align-items:flex-start;gap:12px;padding:11px 0;border-top:1px solid var(--line);cursor:pointer}
+.tp-s:first-child{border-top:0}
+.tp-s input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--brand)}
+.tp-a{flex:1;min-width:0;overflow-wrap:anywhere}
+.tp-a>.small{display:block}
+.tp-ok{color:var(--ok-t)}
+.tp-uy{color:var(--ot-t)}
+[data-tp-basla]:disabled{opacity:.55;cursor:default}

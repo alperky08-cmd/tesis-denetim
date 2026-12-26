@@ -8,7 +8,7 @@
 const YEDEK_PARCA = 80e6, YEDEK_EN_AZ = 10e6;   // bir parçanın hedef boyutu; menü açılmazsa yarıya iner
 const MENU_BEKLE = 10000;
 const mb = b => b < 1e6 ? 'yaklaşık 1 MB' : `${Math.round(b / 1e6)} MB`;
-const paylasilir = f => { try { return !!navigator.canShare?.({ files: [f] }); } catch { return false; } };
+const paylasilir = f => { try { return !!navigator.canShare?.({ files: [].concat(f) }); } catch { return false; } };
 
 function dosyaEkrani(baslik) {
   const el = document.createElement('div'); el.className = 'dep-ekran noprint';
@@ -36,23 +36,25 @@ function dosyaIndir(file) {
   setTimeout(() => URL.revokeObjectURL(a.href), 300000);
 }
 // Hazır dosyayı verir. Sonuç: 'paylasildi' | 'indirildi' | 'iptal' | 'bol' (dosya bu telefona büyük geldi, daha küçüğü istenir).
+// file: tek dosya ya da dosya dizisi (toplu alma); dizide bolYazi, menü açılmayınca çıkan bölme düğmesinin yazısıdır.
 // hemen: menü dokunma beklemeden denenir (küçük dosyada fazladan dokunuş olmasın); olmazsa "Kaydet" düğmesi çıkar.
-function dosyaVer(ekran, file, { baslik, not = '', hemen = false, bolunur = false }) {
-  if (!paylasilir(file)) { dosyaIndir(file); return Promise.resolve('indirildi'); }
+function dosyaVer(ekran, file, { baslik, not = '', hemen = false, bolunur = false, bolYazi = 'Daha küçük parçalara böl', menusuz = false }) {
+  const files = [].concat(file), indir = async () => { for (const [i, f] of files.entries()) { if (i) await new Promise(r => setTimeout(r, 700)); dosyaIndir(f); } };
+  if (menusuz || !paylasilir(files)) return indir().then(() => 'indirildi');
   return new Promise(res => {
     let sayac, tur = 0, bitti = false;
     const son = s => { if (bitti) return; bitti = true; clearTimeout(sayac); res(s); };
     const ciz = sorun => ekran.dugmeler([
       ['Kaydet / Paylaş', () => ac(false), true],
-      ...(sorun && bolunur ? [['Daha küçük parçalara böl', () => son('bol')]] : []),
-      ...(sorun ? [['Menüsüz indir', () => { dosyaIndir(file); son('indirildi'); }]] : []),
+      ...(sorun && bolunur ? [[bolYazi, () => son('bol')]] : []),
+      ...(sorun ? [['Menüsüz indir', () => { indir(); son('indirildi'); }]] : []),
       ['Kapat', () => son('iptal')]
     ]);
     async function ac(oto) {
       const bu = ++tur;
       ekran.uyar(); clearTimeout(sayac);
       sayac = setTimeout(() => { if (bitti) return; ciz(true); ekran.uyar('Kaydetme menüsü açılmadıysa aşağıdaki diğer yolları deneyin.'); }, MENU_BEKLE);
-      try { await navigator.share({ files: [file] }); son('paylasildi'); }
+      try { await navigator.share({ files }); son('paylasildi'); }
       catch (e) {
         if (bitti || bu !== tur) return;
         clearTimeout(sayac);
@@ -65,7 +67,7 @@ function dosyaVer(ekran, file, { baslik, not = '', hemen = false, bolunur = fals
           : `Kaydetme menüsü açılamadı${m ? ` (${m})` : ''}. Aşağıdaki diğer yolları deneyin.`);
       }
     }
-    ekran.yaz(baslik, mb(file.size), not); ekran.uyar(); ciz(false);
+    ekran.yaz(baslik, mb(files.reduce((a, f) => a + f.size, 0)), not); ekran.uyar(); ciz(false);
     if (hemen) ac(true);
   });
 }
@@ -112,6 +114,12 @@ async function yedekDosyasi(bas, fotolar, ad, ekran) {
   return new File(parca, ad, { type: 'application/json' });
 }
 function kartNotuKaldir(id) { $(`.insp[data-insp="${id}"] .yd-not`)?.remove(); }
+// Yedeğin fotoğraf dışındaki içeriği. yukleme ve alindi (toplu.js) bu telefona ait işaretlerdir, yedeğe girmez.
+async function yedekBasi(id, fotolar) {
+  const { yukleme, alindi, ...insp } = await DB.get('inspections', id);
+  return { format: 'tesis-denetim', version: 1, inspection: insp, program: insp.programId ? await DB.get('programs', insp.programId) : undefined, fotolar: fotolar.map(f => f.id) };
+}
+const yedekAdi = insp => `denetim-${slug(insp.tesis.ad)}-${insp.tarih || today()}`;
 async function exportInspection(id) {
   if (yedekSuruyor) return;
   yedekSuruyor = true;
@@ -121,10 +129,8 @@ async function exportInspection(id) {
     ekran.hazirlaniyor('Yedek hazırlanıyor', '');
     navigator.wakeLock?.request('screen').then(k => (uyanik = k)).catch(() => {});
     await saveNow();
-    const alindi = Date.now(), { yukleme, ...insp } = await DB.get('inspections', id);
-    const boyutlar = await yedekBoyutlari(id, ekran);
-    const ad = `denetim-${slug(insp.tesis.ad)}-${insp.tarih || today()}`, set = uid();
-    const bas = { format: 'tesis-denetim', version: 1, inspection: insp, program: insp.programId ? await DB.get('programs', insp.programId) : undefined, fotolar: boyutlar.map(f => f.id) };
+    const alindi = Date.now(), boyutlar = await yedekBoyutlari(id, ekran);
+    const bas = await yedekBasi(id, boyutlar), ad = yedekAdi(bas.inspection), set = uid();
     // Paylaşım menüsü olmayan yerde (bilgisayar) dosya doğrudan diske iner, bölmeye gerek yoktur
     const bolunecek = paylasilir(new File(['{}'], 'a.json', { type: 'application/json' }));
     let sinir = YEDEK_PARCA, kalan = yedekBol(boyutlar, bolunecek ? sinir : Infinity), no = 1, sonuc;

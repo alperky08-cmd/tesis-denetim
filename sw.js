@@ -1,9 +1,9 @@
 // Çevrimdışı çalışma: uygulama dosyalarını önbelleğe alır.
-const CACHE = 'tesis-denetim-v55';
+const CACHE = 'tesis-denetim-v58';
 // Takip sayfasının PDF okuyucusu büyük (1,8 MB) ve değişmez: ayrı önbellekte durur, her sürümde yeniden inmez.
 const PDFJS = 'tesis-denetim-pdfjs-4.10.38';
 const PDFJS_FILES = ['pdfjs/pdf.min.mjs', 'pdfjs/pdf.worker.min.mjs'];
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'checklists.js', 'eksik.js', 'word.js', 'cizelge-yazi.js', 'cizelge.js', 'takip.js', 'ozel.js', 'kapasite.js', 'depolama.js', 'yedek.js', 'kilit.js', 'ayar.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'checklists.js', 'eksik.js', 'word.js', 'cizelge-yazi.js', 'cizelge.js', 'rapor-yazi.js', 'rapor-pdf.js', 'takip.js', 'ozel.js', 'kapasite.js', 'depolama.js', 'yedek.js', 'toplu.js', 'kilit.js', 'ayar.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

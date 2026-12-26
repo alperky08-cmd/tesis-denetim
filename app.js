@@ -142,7 +142,7 @@ const DB = (() => {
 
 /* ---------- Fotoğrafların küçük kopyaları ----------
    Bir fotoğraf açılınca bellekte ~20 MB tutar; hepsi birden açılınca çok fotoğraflı denetimde iPhone sayfayı kapatıyordu.
-   Bu yüzden listede küçük kopya, raporda 1600 px kopya kullanılır; asıl fotoğraf yalnız gerektiğinde tek tek okunur.
+   Bu yüzden listede küçük kopya kullanılır; raporda yeni (en çok 2048 px, 600 KB) fotoğraf olduğu gibi, eski büyük fotoğrafın 1600 px kopyası durur; asıl fotoğraf yalnız gerektiğinde tek tek okunur.
    Kopyalar ayrı bir veritabanındadır: asıl kayıtlara dokunulmaz, silinirse kendiliğinden yeniden üretilir.
    kucuk: { id, inspId, hafif } (hafif = resimsiz fotoğraf kaydı + küçük resim), rapor: { id, blob }. */
 const KUCUK = (() => {
@@ -461,6 +461,7 @@ async function route() {
     if (p[1] !== '-' && !pr) { location.hash = '#/'; return; }
     if (p[2] === 'takip' && pr) return p[3] === 'duzenle' ? viewTakipDuzenle(pr) : viewTakip(pr);
     if (p[2] === 'duzenle') return viewProgForm(pr, !pr);
+    if (p[2] === 'toplu') return viewToplu(pr);
     return viewProgram(pr);
   }
   if (p[0] === 'd' && p[1]) {
@@ -595,7 +596,7 @@ function viewAyarlar() {
     </div>
     <div class="card">
       <h3 class="ay-b">PDF fotoğraf boyutu</h3>
-      <p class="small muted" style="margin:0 0 12px">Yalnız raporun çıktısındaki fotoğrafları büyütür ya da küçültür. %100'de bir fotoğraf en fazla yaklaşık 11 cm yüksekliğindedir.</p>
+      <p class="small muted" style="margin:0 0 12px">PDF ve Word raporundaki fotoğrafları büyütür ya da küçültür. %100'de fotoğraflar yan yana ikişer durur, bir sayfaya 4 dikey fotoğraf sığar. %100'ün üstünde fotoğraflar alt alta dizilir.</p>
       <div class="ay-olcek">
         <span class="small muted">Küçük</span>
         <input type="range" id="ayPdfFoto" min="20" max="300" step="10" value="${a.pdfFoto}" aria-label="PDF fotoğraf boyutu">
@@ -638,8 +639,8 @@ function ayarUstCiz() {
   box.innerHTML = [['kucul', 'Kaydırınca küçülsün', ' <span class="muted small">(varsayılan)</span>'], ['sabit', 'Hep açık kalsın', '']]
     .map(([k, l, e]) => `<button type="button" class="ay-tema${k === sec ? ' on' : ''}" data-ust-sec="${k}" aria-pressed="${k === sec}"><span>${l}${e}</span></button>`).join('');
 }
-const pdfYaziEtiket = v => `${v} punto${+v === AYAR.PDF_YAZI_TABAN ? ' (varsayılan)' : ''}`;
-const fotoEtiket = v => `%${v} (yaklaşık ${String(Math.round(v * 1.1) / 10).replace('.', ',')} cm)${+v === 100 ? ' (varsayılan)' : ''}`;
+const pdfYaziEtiket = v => `${v} punto${+v === AYAR.VARSAYILAN.pdfYazi ? ' (varsayılan)' : ''}`;
+const fotoEtiket = v => `%${v} (yaklaşık ${String(Math.round(v * 1.1) / 10).replace('.', ',')} cm)${+v === 100 ? ' – sayfaya 4 fotoğraf (varsayılan)' : ''}`;
 const pdfEtiket = v => `%${v}${+v === 100 ? ' (varsayılan)' : ''}`;
 const yaziEtiket = v => `${v} punto${+v === AYAR.YAZI_TABAN ? ' (varsayılan)' : ''}`;
 
@@ -770,6 +771,7 @@ async function viewProgram(pr) {
     <a class="btn primary block" href="#/yeni/${pr ? pr.id : ''}" style="margin-bottom:8px">+ Yeni denetim başlat</a>
     <a class="btn block eh-btn" href="#/eh/${pr ? pr.id : '-'}" style="margin-bottom:8px">📄 Eksik husus denetimi (Word'den yükle)</a>
     <a class="btn block eh-btn" href="#/ozel/${pr ? pr.id : '-'}" style="margin-bottom:12px">📝 Özel Denetim (kendi listeniz)</a>
+    ${list.length ? `<a class="btn block eh-btn" href="#/p/${pr ? pr.id : '-'}/toplu" style="margin-bottom:12px">🗂 Toplu al: yedek, Word, PDF (${list.length} tesis)</a>` : ''}
     ${list.map(i => inspCard(i, false)).join('') || '<div class="empty">Bu programda henüz denetim yok.<br>“Yeni denetim başlat” ile tesis denetimi ekleyin.</div>'}
     ${pr || list.length ? `<button type="button" class="btn danger block" data-prog-del style="margin-top:20px">${pr ? 'Programı sil' : 'Klasörü sil'}</button>
     <div class="card delpanel" id="delPanel" hidden>
@@ -1276,20 +1278,35 @@ function rerenderItem(id) {
 }
 
 /* ---------- Fotoğraf ----------
-   Fotoğraflar en uzun kenarı 2560 px, en fazla yaklaşık 1 MB JPEG olarak saklanır.
+   Fotoğraflar en uzun kenarı 2048 px, en fazla yaklaşık 600 KB JPEG olarak saklanır (kullanıcı isteği: 400-600 KB; sw v57).
+   Ayrıntısı az fotoğraf daha küçük kalır, şişirilmez. Word'e ve rapora aynı JPEG yeniden sıkıştırılmadan gider.
+   v57'den önce çekilenler 2560 px / 1,1 MB'a kadardır; telefonda küçültülmez, yalnız Word'e giderken küçülür.
    Sağ alt köşeye tarih-saat ve madde no damgası (p.stamp) ile isteğe bağlı bilgi metni (p.bilgi) yazılır.
    Damganın altında kalan şerit damgasız hâliyle p.alt'ta (p.altY satırından başlar) tutulur; böylece
    bilgi metni istenildiği kadar değiştirilebilir. Eski fotoğraflarda (p.stamp yok) damga zaten resmin
    içindedir; bilgi metni eski damganın üstüne yazılır. */
-const FOTO_MAX = 2560, FOTO_HEDEF = 1.1 * 1024 * 1024, BILGI_SATIR = 4;
+const FOTO_MAX = 2048, FOTO_HEDEF = 590 * 1024, BILGI_SATIR = 4;
 const fotoOlcu = w => { const fs = Math.max(14, Math.round(w / 45)); return { fs, lh: Math.round(fs * 1.35), pad: fs * 0.6 }; };
 const seritY = (w, h) => { const { fs, lh } = fotoOlcu(w); return Math.max(0, h - Math.ceil(fs * 3 + BILGI_SATIR * lh)); };
 const veriBoyut = d => Math.round((d.length - d.indexOf(',') - 1) * 0.75);
-// Hedef boyutu aşarsa kaliteyi düşürerek yeniden kaydeder (ayrıntısı az fotoğraflar zaten küçük kalır)
-function jpegKaydet(c) {
-  let d;
-  for (const q of [0.86, 0.78, 0.7, 0.6]) { d = c.toDataURL('image/jpeg', q); if (veriBoyut(d) <= FOTO_HEDEF) break; }
-  return d;
+// Sınırı aşmayan en yüksek kaliteyi arar (en çok 4 deneme)
+const KALITE = [0.42, 0.48, 0.54, 0.6, 0.65, 0.7, 0.74, 0.78, 0.82, 0.86, 0.9];
+function jpegKaydet(c, sinir = FOTO_HEDEF) {
+  let a = 0, b = KALITE.length - 1, iyi = null;
+  while (a <= b) {
+    const o = (a + b + 1) >> 1, d = c.toDataURL('image/jpeg', KALITE[o]);
+    if (veriBoyut(d) <= sinir) { iyi = d; a = o + 1; } else b = o - 1;
+  }
+  return iyi || c.toDataURL('image/jpeg', KALITE[0]);
+}
+const veriBayt = d => { const v = atob(d.slice(d.indexOf(',') + 1)), u = new Uint8Array(v.length); for (let i = 0; i < v.length; i++) u[i] = v.charCodeAt(i); return u; };
+// Word'e (ve toplu PDF'e) girecek son JPEG, Blob: saklanan fotoğraf sınırın altındaysa aynen, eski büyük fotoğrafsa küçültülmüş hâli (kayda dokunulmaz)
+async function raporFoto(id) {
+  const p = await DB.get('photos', id); if (!p) throw new Error('kayıt yok');
+  if (veriBoyut(p.data) <= FOTO_HEDEF) return new Blob([veriBayt(p.data)], { type: 'image/jpeg' });
+  const { c } = await kucult(p.data, (w, h) => FOTO_MAX / Math.max(w, h)), d = jpegKaydet(c);
+  c.width = c.height = 0;
+  return new Blob([veriBayt(d)], { type: 'image/jpeg' });
 }
 function satirlaraBol(g, text, maxW, maxN) {
   const out = [];
@@ -1331,7 +1348,7 @@ function seritAl(c) {
   const y = seritY(c.width, c.height), s = document.createElement('canvas');
   s.width = c.width; s.height = c.height - y;
   s.getContext('2d').drawImage(c, 0, y, c.width, s.height, 0, 0, c.width, s.height);
-  return { alt: s.toDataURL('image/jpeg', 0.92), altY: y };
+  return { alt: s.toDataURL('image/jpeg', 0.85), altY: y };
 }
 const resimYukle = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('resim açılamadı')); i.src = src; });
 
@@ -1373,7 +1390,7 @@ async function fotoYaziYaz(p, bilgi, stamp = p.stamp, ek = {}) {
   const cizim = ek.cizim || p.cizim || [];
   cizimCiz(g, c.width, c.height, cizim);
   damgaCiz(g, c.width, c.height, stamp || '', bilgi);
-  const yeni = { ...p, ...ek, data: jpegKaydet(c), alt, altY, bilgi: bilgi || undefined, ...(typeof stamp === 'string' ? { stamp } : {}) };
+  const yeni = { ...p, ...ek, data: jpegKaydet(c, Math.max(FOTO_HEDEF, veriBoyut(p.ham || p.data))), alt, altY, bilgi: bilgi || undefined, ...(typeof stamp === 'string' ? { stamp } : {}) };
   if (yeni.stampElle === false) delete yeni.stampElle;
   if (cizim.length) yeni.ham = p.ham || p.data; else { delete yeni.ham; delete yeni.cizim; }
   await DB.put('photos', yeni);
@@ -1613,17 +1630,17 @@ async function savePhoto(p) {
 const ilkBuyuk = x => x ? x[0].toLocaleUpperCase('tr') + x.slice(1) : x;
 const ilkKucuk = x => !x || /^(Bakanlık|Yönetmeli|Tebliğ|Türkiye|[A-ZÇĞİÖŞÜ]{2,})/.test(x) ? x : x[0].toLocaleLowerCase('tr') + x.slice(1);
 const dayanakOf = sec => sec.liste === 'evraklar' ? '' : /^T/.test(String(sec.madde)) ? `Tebliğ Md. ${String(sec.madde).slice(1)}` : `Yönetmelik Md. ${sec.madde}`;
-// Uygun bulunmayan her madde ve ilave husus için rapor satırı. Hiçbir yerde cümle kurulmaz: "not / madde metni";
+// Uygun bulunmayan (durum 'diger' verilirse "Diğer" işaretli) her madde ve ilave husus için rapor satırı. Hiçbir yerde cümle kurulmaz: "not / madde metni";
 // not yoksa yalnız madde metni. tur: 'oto' ya da 'elle' (denetçi raporda düzenledi)
 const sonsuz = x => String(x || '').trim().replace(/[.\s]+$/, '');
 const raporSatiri = (not, metin) => [sonsuz(not), sonsuz(metin)].filter(Boolean).map(ilkBuyuk).join(' / ') + '.';
-function eksiklikler(insp) {
+function eksiklikler(insp, durum = 'saglamaz') {
   const out = [];
   for (const l of inspLists(insp)) {
     if (needsLevel(insp, l)) continue;
     for (const sec of listSections(insp, l)) for (const i of sec.items) {
       const a = insp.answers[i.id] || {};
-      if (a.status !== 'saglamaz') continue;
+      if (a.status !== durum) continue;
       const yok = i.kalemler ? i.kalemler.filter((_, x) => (a.kalem || {})[x] === 'yok') : [];
       const metin = `${i.ust ? i.ust + '; ' : ''}${sonsuz(i.text)}${yok.length ? ': ' + yok.map(ilkKucuk).join(', ') : ''}`;
       const e = isEH(l) && ehOf(insp, l);
@@ -1631,26 +1648,30 @@ function eksiklikler(insp) {
         : isOZ(l) ? `${inspLists(insp).length > 1 ? listShort(l) + ' ' : ''}Md. ${i.no}` : dayanakOf(sec);
       out.push({ key: i.id, oto: raporSatiri(a.note, metin), tur: 'oto', dayanak });
     }
-    for (const x of ilvOf(insp, l)) if (x.status === 'saglamaz') out.push({ key: x.id, oto: raporSatiri(x.note, x.baslik || (x.note?.trim() ? '' : 'İlave husus')), tur: 'oto', dayanak: '' });
+    for (const x of ilvOf(insp, l)) if (x.status === durum) out.push({ key: x.id, oto: raporSatiri(x.note, x.baslik || (x.note?.trim() ? '' : 'İlave husus')), tur: 'oto', dayanak: '' });
   }
   const el = insp.tutanak || {};
   return out.map((e, n) => el[e.key]?.trim() ? { ...e, n: n + 1, metin: el[e.key].trim(), tur: 'elle' } : { ...e, n: n + 1, metin: e.oto });
 }
 const tutanakSatir = e => `${e.n}. ${e.metin}${e.dayanak ? ` (${e.dayanak})` : ''}`;
-function tutanakHTML() {
-  const ek = eksiklikler(cur);
-  if (!ek.length) return `<p class="muted">Yok</p>`;
-  return `<div class="tt-bar noprint">
-      <button type="button" class="btn sm" data-act="tt-copy">Tutanağa kopyala</button>
-      <span class="muted small">Satırlar “notunuz / madde metni” biçimindedir. İstediğinizi “Düzenle” ile değiştirebilirsiniz.</span>
-    </div>
-    <ol class="tutanak">${ek.map(e => `<li class="tt-${e.tur}" data-tt="${e.key}">
+const tutanakListe = ek => `<ol class="tutanak">${ek.map(e => `<li class="tt-${e.tur}" data-tt="${e.key}">
       <span class="tt-no">${e.n}.</span><span class="tt-m">${esc(e.metin)}</span>${e.dayanak ? ` <span class="tt-d">(${esc(e.dayanak)})</span>` : ''}
       <span class="tt-act noprint"><button type="button" class="tbtn" data-act="tt-ed">✎ Düzenle</button>${e.tur === 'elle' ? '<span class="muted small"> elle düzenlendi</span>' : ''}</span>
     </li>`).join('')}</ol>`;
+// Uygun değil listesi, altında ayrı başlıkla ve kendi numarasıyla "Diğer" işaretliler (yoksa başlık da çıkmaz)
+function tutanakHTML(insp = cur) {
+  const ek = eksiklikler(insp), dg = eksiklikler(insp, 'diger');
+  return `${ek.length || dg.length ? `<div class="tt-bar noprint">
+      ${ek.length ? '<button type="button" class="btn sm" data-act="tt-copy">Tutanağa kopyala</button>' : ''}
+      <span class="muted small">Satırlar “notunuz / madde metni” biçimindedir. İstediğinizi “Düzenle” ile değiştirebilirsiniz.</span>
+    </div>` : ''}
+    ${ek.length ? tutanakListe(ek) : '<p class="muted">Yok</p>'}
+    ${dg.length ? `<h3>“Diğer” olarak işaretlenen hususlar</h3>
+    <div class="tt-bar noprint"><button type="button" class="btn sm" data-act="tt-copy" data-durum="diger">Bu listeyi kopyala</button></div>
+    ${tutanakListe(dg)}` : ''}`;
 }
 function tutanakDuzenle(li) {
-  const key = li.dataset.tt, e = eksiklikler(cur).find(x => x.key === key); if (!e) return;
+  const key = li.dataset.tt, e = [...eksiklikler(cur), ...eksiklikler(cur, 'diger')].find(x => x.key === key); if (!e) return;
   li.classList.add('tt-edit');
   li.innerHTML = `<textarea class="tt-ta" rows="4">${esc(e.metin)}</textarea>
     <div class="tt-btns"><button type="button" class="btn sm primary" data-act="tt-save">Kaydet</button>
@@ -1659,18 +1680,21 @@ function tutanakDuzenle(li) {
   const ta = $('textarea', li); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
 }
 function tutanakYenile() { const b = $('#tutanak'); if (b) b.innerHTML = tutanakHTML(); }
-async function tutanakKopyala() {
-  const metin = eksiklikler(cur).map(tutanakSatir).join('\n');
+async function tutanakKopyala(durum = 'saglamaz') {
+  const metin = eksiklikler(cur, durum).map(tutanakSatir).join('\n');
   try { await navigator.clipboard.writeText(metin); }
   catch {
     const ta = document.createElement('textarea'); ta.value = metin; document.body.appendChild(ta); ta.select();
     document.execCommand('copy'); ta.remove();
   }
-  toast('Eksiklik listesi kopyalandı. Tutanağa yapıştırabilirsiniz.');
+  toast(durum === 'diger' ? '“Diğer” listesi kopyalandı.' : 'Eksiklik listesi kopyalandı. Tutanağa yapıştırabilirsiniz.');
 }
 
 /* ---------- Rapor ---------- */
-function viewReport() {
+// PDF ve Word dosyasının adı: tesis adı + tarih
+const raporAdi = insp => `${(insp.tesis.ad || 'Tesis').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - Denetim raporu${insp.tarih ? ' ' + fmtDate(insp.tarih) : ''}`;
+// Açık denetimin (cur, curPhotos) rapor belgesi (.report) ve ekranda üstünde görünen uyarı. Toplu alma da bununla çalışır (toplu.js).
+function raporHTML() {
   const s = stats(cur);
   const t = cur.tesis;
   const items = allItems(cur);
@@ -1690,7 +1714,11 @@ function viewReport() {
     });
     return acik ? h + '</table>' : h;
   };
-  const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${curPhotos[id].map(p => `<div class="rfoto"><img src="${raporUrl.get(p.id) || p.kucuk}"${p.en ? ` width="${p.en}" height="${p.boy}"` : ''} data-pid="${p.id}" alt="Madde fotoğrafı"></div>`).join('')}</div>` : '';
+  // Çıktıda fotoğraflar yan yana satırlar hâlinde (%100'de satırda 2, sayfada 4); satırdaki sayı "PDF fotoğraf boyutu"ndan çıkar
+  // (mm: iPhone'un bastığı en dar alan 169, aradaki boşluk 3, %100'de bir fotoğraf 83). Ekranda alt alta durur.
+  const sirada = Math.max(1, Math.floor(172 / (83 * Math.min(300, Math.max(20, +AYAR.get().pdfFoto || 100)) / 100 + 3) + 1e-6));
+  const fotoSatir = h => Array.from({ length: Math.ceil(h.length / sirada) }, (_, k) => `<div class="rsatir">${h.slice(k * sirada, (k + 1) * sirada).join('')}</div>`).join('');
+  const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${fotoSatir(curPhotos[id].map(p => `<div class="rfoto"><img src="${raporUrl.get(p.id) || p.kucuk}"${p.en ? ` width="${p.en}" height="${p.boy}"` : ''} data-pid="${p.id}"${p.en ? ` style="--oran:${(p.en / p.boy).toFixed(4)}"` : ''} alt="Madde fotoğrafı"></div>`))}</div>` : '';
   const kalemRap = i => { const k = ans(i.id).kalem || {}; return `<ul class="ropts rkalem">${i.kalemler.map((n, x) => `<li class="${k[x] || 'bos'}">${k[x] === 'var' ? '✓ Var' : k[x] === 'yok' ? '✗ Yok' : '○ İşaretlenmedi'} – ${esc(n)}</li>`).join('')}</ul>`; };
   const optsHTML = i => i.kalemler ? kalemRap(i) : i.secenekler ? `<ul class="ropts">${i.secenekler.map((o, k) => `<li class="${ans(i.id).secim?.includes(k) ? 'on' : ''}">${ans(i.id).secim?.includes(k) ? '☑' : '☐'} ${k + 1}) ${esc(o)}</li>`).join('')}</ul>` : '';
   // Değerlendirilmemiş maddeler raporda yer almaz; sayımlar ve oranlar yalnız değerlendirilenler üzerinden
@@ -1715,19 +1743,8 @@ function viewReport() {
 
   const listStats = l => { const c = { saglar: 0, saglamaz: 0, aranmaz: 0, diger: 0, bos: 0, total: 0 };
     for (const i of listSections(cur, l).flatMap(x => x.items)) { c.total++; const st = ans(i.id).status; st ? c[st]++ : c.bos++; } return c; };
-  setHeader('Denetim raporu', `#/d/${cur.id}`);
-  // PDF kaydederken önerilen dosya adı (ve Word dosyasının adı) sayfa başlığından gelir: tesis adı + tarih
-  document.title = `${(t.ad || 'Tesis').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - Denetim raporu${cur.tarih ? ' ' + fmtDate(cur.tarih) : ''}`;
-  $('#app').innerHTML = `
-  <div class="rep-actions noprint">
-    <button class="btn primary" data-act="print">Yazdır / PDF kaydet</button>
-    <button type="button" class="btn" data-act="word">Word olarak al</button>
-    <button class="btn" data-export="${cur.id}">Yedekle / Paylaş</button>
-    <a class="btn" href="#/d/${cur.id}">Listeye dön</a>
-  </div>
-  ${s.bos || eksikGerekce || ilvBos || ilvEksik ? `<div class="alert noprint">
-    ${s.bos ? `${s.bos} madde henüz değerlendirilmedi; bunlar raporda yer almaz.${gizliIz ? ` (${gizliIz} tanesinde not veya fotoğraf var.)` : ''} ` : ''}${eksikGerekce ? `${eksikGerekce} “Uygun değil/Diğer” maddesinde gerekçe eksik. ` : ''}${ilvBos ? `${ilvBos} ilave hususta durum seçilmedi. ` : ''}${ilvEksik ? `${ilvEksik} “Uygun değil” ilave hususta açıklama eksik.` : ''}</div>` : ''}
-  <div class="report">
+  const uyari = `${s.bos ? `${s.bos} madde henüz değerlendirilmedi; bunlar raporda yer almaz.${gizliIz ? ` (${gizliIz} tanesinde not veya fotoğraf var.)` : ''} ` : ''}${eksikGerekce ? `${eksikGerekce} “Uygun değil/Diğer” maddesinde gerekçe eksik. ` : ''}${ilvBos ? `${ilvBos} ilave hususta durum seçilmedi. ` : ''}${ilvEksik ? `${ilvEksik} “Uygun değil” ilave hususta açıklama eksik.` : ''}`.trim();
+  const html = `<div class="report">
     <h1>${ehOnly(cur) ? 'EKSİK HUSUS DENETİM RAPORU' : 'TURİZM TESİSİ DENETİM RAPORU'}</h1>
     <div class="sub">${ehLists(cur).length ? ehLists(cur).map(l => `${esc(ehRef(ehOf(cur, l)))}nda tespit edilen eksikliklerin kontrolü`).join('<br>') + (lists.some(l => !isEH(l)) ? '<br>' + esc(lists.filter(l => !isEH(l)).map(l => listTitle(cur, l)).join(' • ')) : '') : esc(lists.map(l => listTitle(cur, l)).join(' • '))}</div>
 
@@ -1771,7 +1788,22 @@ function viewReport() {
     <div class="sign">
       <div>Denetim elemanı<span>İmza</span></div>
     </div>
+  </div>`;
+  return { html, uyari };
+}
+function viewReport() {
+  const { html, uyari } = raporHTML();
+  setHeader('Denetim raporu', `#/d/${cur.id}`);
+  document.title = raporAdi(cur);   // PDF kaydederken önerilen dosya adı sayfa başlığından gelir
+  $('#app').innerHTML = `
+  <div class="rep-actions noprint">
+    <button class="btn primary" data-act="print">Yazdır / PDF kaydet</button>
+    <button type="button" class="btn" data-act="word">Word olarak al</button>
+    <button class="btn" data-export="${cur.id}">Yedekle / Paylaş</button>
+    <a class="btn" href="#/d/${cur.id}">Listeye dön</a>
   </div>
+  ${uyari ? `<div class="alert noprint">${uyari}</div>` : ''}
+  ${html}
   <div class="git-btns noprint">
     <button type="button" class="git-btn" data-git="bas" aria-label="Rapor başına çık">⬆</button>
     <button type="button" class="git-btn sonuc" data-git="sonuc">⬇ Sonuç</button>
@@ -1779,8 +1811,8 @@ function viewReport() {
   raporFotoYukle();
 }
 
-/* Rapor fotoğrafları: sayfa önce küçük kopyalarla açılır, 1600 px kopyalar arkadan tek tek gelir.
-   Yazdırma ve Word, hepsi gelene kadar bekler. Rapordan çıkınca bellek boşaltılır. */
+/* Rapor fotoğrafları: sayfa önce küçük kopyalarla açılır, büyükleri arkadan tek tek gelir.
+   Yazdırma, hepsi gelene kadar bekler (Word fotoğrafı kayıttan kendi okur, beklemez). Rapordan çıkınca bellek boşaltılır. */
 const raporUrl = new Map();   // fotoğraf id -> blob adresi
 let raporIs = null;           // { no, bitti, sonuc: Promise<tamamlandı mı> }
 function raporFotoBirak() { raporIs = null; for (const u of raporUrl.values()) URL.revokeObjectURL(u); raporUrl.clear(); }
@@ -1797,14 +1829,19 @@ function raporFotoYukle() {
         if (!blob) {
           const p = await DB.get('photos', id); if (raporIs !== is) return false;
           if (!p) throw new Error('kayıt yok');
-          const { c } = await kucult(p.data, (w, h) => RAPOR_PX / Math.max(w, h));
-          blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)); c.width = c.height = 0;
-          if (!blob) throw new Error('kopya yapılamadı');
-          await KUCUK.yaz('rapor', { id, blob });
+          const u8 = veriBoyut(p.data) <= FOTO_HEDEF ? veriBayt(p.data) : null, o = u8 && WORD.jpegOlcu(u8);
+          if (o && Math.max(o.w, o.h) <= FOTO_MAX) blob = new Blob([u8], { type: 'image/jpeg' });   // yeni fotoğraf: kopyasız, olduğu gibi
+          else {
+            const { c } = await kucult(p.data, (w, h) => RAPOR_PX / Math.max(w, h));
+            blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)); c.width = c.height = 0;
+            if (!blob) throw new Error('kopya yapılamadı');
+            await KUCUK.yaz('rapor', { id, blob });
+          }
         }
         if (raporIs !== is) return false;
         const u = URL.createObjectURL(blob); raporUrl.set(id, u);
         await new Promise(r => { img.onload = img.onerror = r; img.src = u; });
+        if (img.naturalWidth) img.style.setProperty('--oran', (img.naturalWidth / img.naturalHeight).toFixed(4));
       } catch (e) { is.hata = (is.hata || 0) + 1; console.warn('rapor fotoğrafı', id, e); }
       if (raporIs !== is) return false;
       is.k++;
@@ -1838,10 +1875,9 @@ async function raporWord() {
   wordSuruyor = true;
   try {
     await saveNow(); tutanakYenile();
-    if (!(await raporBekle())) return;
     const n = $$('.report .rfoto img').length;
     toast('Word dosyası hazırlanıyor…', 60000);
-    const file = await WORD.olustur($('.report'), { ad: document.title + '.docx', fotoOran: Math.min(300, Math.max(20, +AYAR.get().pdfFoto || 100)) / 100, ilerleme: k => { $('#toast').textContent = `Word dosyası hazırlanıyor… ${k} / ${n} fotoğraf`; } });
+    const file = await WORD.olustur($('.report'), { ad: document.title + '.docx', fotoAl: raporFoto, fotoOran: Math.min(300, Math.max(20, +AYAR.get().pdfFoto || 100)) / 100, ilerleme: k => { $('#toast').textContent = `Word dosyası hazırlanıyor… ${k} / ${n} fotoğraf`; } });
     $('#toast').hidden = true;
     if (await tekDosyaVer(file, 'Word dosyası hazır') === 'indirildi') toast('Word dosyası indirildi.');
   } catch (e) { $('#toast').hidden = true; alert('Word dosyası hazırlanamadı: ' + (e?.message || 'bilinmeyen hata')); }
@@ -2359,7 +2395,7 @@ document.addEventListener('click', async e => {
   if (t.closest('[data-act="word"]')) return raporWord();
   if (t.closest('[data-act="print"]')) return raporYazdir();
   const tli = t.closest('.tutanak li');
-  if (t.closest('[data-act="tt-copy"]')) return tutanakKopyala();
+  if (t.closest('[data-act="tt-copy"]')) return tutanakKopyala(t.closest('[data-act="tt-copy"]').dataset.durum);
   if (tli && t.closest('[data-act="tt-ed"]')) return tutanakDuzenle(tli);
   if (tli && t.closest('[data-act="tt-save"], [data-act="tt-auto"]')) {
     const v = t.closest('[data-act="tt-auto"]') ? '' : $('textarea', tli).value.trim();
