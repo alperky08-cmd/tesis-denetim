@@ -22,7 +22,7 @@ async function viewToplu(pr) {
   }
   if (no !== rotaNo) return;
   topluListe = l;
-  setHeader('Toplu al', `#/p/${pr ? pr.id : '-'}`, '', pr ? `<div class="small" style="padding:0 12px 8px">${esc(pr.ad)}</div>` : '');
+  setHeader('Toplu al', '#/', '', pr ? `<div class="small" style="padding:0 12px 8px">${esc(pr.ad)}</div>` : '');
   topluSec();
 }
 // Seçili gelenler: bu türde hiç alınmamış ya da alındıktan sonra değişmiş olanlar
@@ -43,7 +43,7 @@ function topluCiz() {
   };
   $('#app').innerHTML = `
     <div class="tp-tur" role="group" aria-label="Ne alınacak">${Object.entries(TOPLU_TUR).map(([k, v]) => `<button type="button" class="btn${k === topluTur ? ' primary' : ''}" data-tp-tur="${k}" aria-pressed="${k === topluTur}">${v}</button>`).join('')}</div>
-    <p class="small muted">Her tesis ayrı dosya olur. ${dokunmatik() ? 'Telefon hepsini tek seferde alamadığı için dosyalar sırayla hazırlanır, birkaçı birlikte kaydedilir. ' : 'Dosyalar art arda indirilir; tarayıcı birden çok dosya için izin isterse “İzin ver”i seçin. '}Yarım bırakırsanız kaldığınız yerden devam edebilirsiniz.</p>
+    <p class="small muted">Her tesis ayrı dosya olur. ${dokunmatik() ? 'Telefon hepsini tek seferde alamadığı için dosyalar küçük gruplar hâlinde gelir: bir grubu kaydedince sıradaki hazırlanır, hepsi bitene kadar sürer. ' : 'Dosyalar art arda indirilir; tarayıcı birden çok dosya için izin isterse “İzin ver”i seçin. '}Yarım bırakırsanız kaldığınız yerden devam edebilirsiniz.</p>
     <button type="button" class="btn primary block" data-tp-basla${n ? '' : ' disabled'}>${n ? `${n} tesisin ${ad} dosyasını al` : `Hepsinin ${ad} dosyası alındı`}</button>
     <div class="card tp-liste"><label class="tp-s"><input type="checkbox" data-tp-hepsi${hepsi ? ' checked' : ''}><span class="tp-a"><b>Hepsini seç</b></span></label>${topluListe.map(satir).join('')}</div>`;
 }
@@ -96,13 +96,14 @@ async function topluAl(tur) {
   const ekran = dosyaEkrani('Hazırlanıyor'), adlar = topluAdlar(tur), menusuz = !dokunmatik(), tesisSay = secili.length;
   // Kuyruk: her öğe bir dosya. Büyük yedek sırası gelince parçalara bölünür. d: tesis { id, ad, no, set, kayitli, zaman }
   let kuyruk = secili.map((x, k) => ({ d: { id: x.insp.id, tesis: x.insp.tesis.ad || 'Adsız tesis', ad: adlar.get(x.insp.id), no: k + 1, set: uid(), kayitli: 0 } }));
-  let sinir = YEDEK_PARCA, biten = 0, dosya = 0, uyanik;
+  let sinir = YEDEK_PARCA, biten = 0, dosya = 0, grupNo = 1, uyanik;
   const hatalar = [], eksikler = [];
   const parcaNo = d => kuyruk.filter(i => i.d === d).forEach((i, k, l) => { i.no = d.kayitli + k + 1; i.toplam = d.kayitli + l.length; });
   async function hazirla(is) {
     const d = is.d;
     d.zaman ||= Date.now();
-    ekran.hazirlaniyor(`${d.no}. tesis hazırlanıyor (toplam ${tesisSay})`, d.tesis);
+    const durum = biten ? ` Kaydedilen: ${biten} / ${tesisSay} tesis.` : '';
+    ekran.hazirlaniyor(`${d.no}. tesis hazırlanıyor (toplam ${tesisSay})`, `${d.tesis}.${durum}`);
     if (tur !== 'yedek') {
       const s = await topluRapor(tur, d.id, d.ad, ekran, o => ekran.yuzde(o)); if (!s) return;
       if (s.hata) eksikler.push(`${d.tesis}: ${s.hata} fotoğraf`);
@@ -115,7 +116,7 @@ async function topluAl(tur) {
       parcaNo(d);
     }
     const cok = is.toplam > 1, bas = await yedekBasi(d.id, d.fotolar);
-    if (cok) ekran.hazirlaniyor(`${d.no}. tesis hazırlanıyor (toplam ${tesisSay})`, `${d.tesis}, parça ${is.no} / ${is.toplam}`);
+    if (cok) ekran.hazirlaniyor(`${d.no}. tesis hazırlanıyor (toplam ${tesisSay})`, `${d.tesis}, parça ${is.no} / ${is.toplam}.${durum}`);
     is.file = await yedekDosyasi(cok ? { ...bas, parca: { set: d.set, no: is.no } } : bas, is.fotolar, d.ad + (cok ? `-parca${is.no}` : '') + '.json', ekran) || undefined;
   }
   try {
@@ -135,10 +136,12 @@ async function topluAl(tur) {
       }
       if (ekran.iptal || !grup.length) continue;
       const tesisler = new Set(grup.map(i => i.d)), ilk = grup[0], bolunurIs = tur === 'yedek' && ilk.fotolar.length > 1 && sinir > YEDEK_EN_AZ;
+      const parcaYazi = grup.length === 1 && ilk.toplam > 1 ? `, parça ${ilk.no} / ${ilk.toplam}` : '', sonGrup = kuyruk.length === grup.length;
       const sonuc = await dosyaVer(ekran, grup.map(i => i.file), {
         menusuz, bolunur: grup.length > 1 || bolunurIs, bolYazi: grup.length > 1 ? 'Daha az dosyayla dene' : undefined,
-        baslik: grup.length > 1 ? `${grup.length} dosya hazır` : ilk.toplam > 1 ? `Parça ${ilk.no} / ${ilk.toplam} hazır` : 'Dosya hazır',
-        not: `${[...tesisler].map(d => d.tesis).join(', ')}. Kaydedilen: ${biten} / ${tesisSay} tesis.`
+        devam: true, kapatYazi: sonGrup ? 'Kapat' : 'Burada bırak, sonra devam et',
+        baslik: `${grupNo}. grup hazır: ${grup.length} dosya`,
+        not: `${[...tesisler].map(d => d.tesis).join(', ')}${parcaYazi}. Kaydedilen: ${biten} / ${tesisSay} tesis. ${sonGrup ? 'Bu son grup.' : 'Bunları kaydedince sıradaki grup kendiliğinden hazırlanır.'}`
       });
       if (sonuc === 'iptal') break;
       if (sonuc === 'bol') {
@@ -152,7 +155,7 @@ async function topluAl(tur) {
         }
         continue;
       }
-      kuyruk.splice(0, grup.length); dosya += grup.length;
+      kuyruk.splice(0, grup.length); dosya += grup.length; grupNo++;
       for (const i of grup) i.d.kayitli++;
       for (const d of tesisler) if (!kuyruk.some(i => i.d === d)) { await topluIsaretle(d.id, tur, d.zaman); biten++; }
       if (menusuz) await new Promise(r => setTimeout(r, 700));   // tarayıcı art arda inen dosyaları atlamasın
