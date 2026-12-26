@@ -154,16 +154,16 @@ mark{background:#ffe58a;color:#1d1300;border-radius:2px;padding:0 1px}
 
 /* Rapor */
 .report{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;font-size:calc(14px*var(--yazi,1))}
-.report h1{font-size:calc(19px*var(--yazi,1));text-align:center;margin:0 0 4px}
-.report .sub{text-align:center;color:var(--muted);margin-bottom:16px}
-.report h2{font-size:calc(16px*var(--yazi,1));border-bottom:2px solid var(--brand);padding-bottom:4px;margin:22px 0 10px;color:var(--brand-t)}
-.report h3{font-size:calc(14px*var(--yazi,1));margin:14px 0 6px;background:#f2f4f7;padding:5px 8px;border-radius:4px}
+.report h1{font-size:calc(19px*var(--yazi,1));text-align:center;margin:0 0 calc(4px*var(--aralik,1))}
+.report .sub{text-align:center;color:var(--muted);margin-bottom:calc(16px*var(--aralik,1))}
+.report h2{font-size:calc(16px*var(--yazi,1));border-bottom:2px solid var(--brand);padding-bottom:calc(4px*var(--aralik,1));margin:calc(22px*var(--aralik,1)) 0 calc(10px*var(--aralik,1));color:var(--brand-t)}
+.report h3{font-size:calc(14px*var(--yazi,1));margin:calc(14px*var(--aralik,1)) 0 calc(6px*var(--aralik,1));background:#f2f4f7;padding:calc(5px*var(--aralik,1)) calc(8px*var(--aralik,1));border-radius:4px}
 .report table{width:100%;border-collapse:collapse}
-.report td,.report th{border:1px solid var(--line2,#d5dae2);padding:6px 8px;vertical-align:top;text-align:left}
+.report td,.report th{border:1px solid var(--line2,#d5dae2);padding:calc(6px*var(--aralik,1)) calc(8px*var(--aralik,1));vertical-align:top;text-align:left}
 .report th{background:#f2f4f7}
 .kv td:first-child{width:36%;font-weight:600;background:#f8f9fb}
 .sum td:not(:first-child),.sum th:not(:first-child){text-align:center;width:16%}
-.tag{display:inline-block;font-size:calc(12px*var(--yazi,1));font-weight:700;padding:1px 7px;border-radius:5px;white-space:nowrap}
+.tag{display:inline-block;font-size:calc(12px*var(--yazi,1));font-weight:700;padding:calc(1px*var(--aralik,1)) calc(7px*var(--aralik,1));border-radius:5px;white-space:nowrap}
 .tag.saglar{background:var(--ok-bg);color:var(--ok-t)}
 .tag.saglamaz{background:var(--no-bg);color:var(--no-t)}
 .tag.aranmaz{background:var(--na-bg);color:var(--na-t)}
@@ -176,13 +176,13 @@ mark{background:#ffe58a;color:#1d1300;border-radius:2px;padding:0 1px}
 .finding .why.missing{color:var(--no-t);font-style:italic}
 .rphotos{display:flex;flex-direction:column;gap:10px;margin-top:8px}
 .rphotos img{display:block;width:100%;height:auto;border:1px solid var(--line2,#d5dae2);border-radius:4px;cursor:zoom-in;break-inside:avoid}
-.ropts{list-style:none;margin:6px 0 0;padding:0;font-size:calc(13px*var(--yazi,1));color:var(--muted)}
-.ropts li{margin:2px 0}
+.ropts{list-style:none;margin:calc(6px*var(--aralik,1)) 0 0;padding:0;font-size:calc(13px*var(--yazi,1));color:var(--muted)}
+.ropts li{margin:calc(2px*var(--aralik,1)) 0}
 .ropts li.on{color:var(--ink);font-weight:600}
 .all td:first-child{width:52px;font-weight:600;white-space:nowrap}
 .all td:nth-child(3){width:96px}
 .all .n{white-space:pre-wrap}
-.report .lh{font-size:calc(15px*var(--yazi,1));font-weight:700;color:#fff;background:var(--brand);padding:6px 10px;border-radius:4px;margin:18px 0 4px;break-after:avoid}
+.report .lh{font-size:calc(15px*var(--yazi,1));font-weight:700;color:#fff;background:var(--brand);padding:calc(6px*var(--aralik,1)) calc(10px*var(--aralik,1));border-radius:4px;margin:calc(18px*var(--aralik,1)) 0 calc(4px*var(--aralik,1));break-after:avoid}
 .lsum td:not(:first-child),.lsum th:not(:first-child){text-align:center;width:12%}
 .alert{background:var(--ot-bg);color:var(--uyari,#7a4a08);border-radius:6px;padding:8px 10px;margin:8px 0}
 .sign{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px;margin-top:20px}
@@ -201,7 +201,7 @@ mark{background:#ffe58a;color:#1d1300;border-radius:2px;padding:0 1px}
   .report h2{break-after:avoid}
   .report tr{break-inside:avoid}
   .gd-print{display:block!important}
-  .rphotos img{width:auto;max-width:100%;height:calc(110mm * var(--pdffoto,1) / var(--pdf,1));max-height:calc(250mm / var(--pdf,1));object-fit:contain;margin:0 auto}
+  .rphotos img{width:auto;max-width:100%;height:calc(110mm * var(--pdffoto,1));max-height:250mm;object-fit:contain;margin:0 auto}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 
@@ -252,14 +252,14 @@ mark{background:#ffe58a;color:#1d1300;border-radius:2px;padding:0 1px}
 /* Tutanak: tespit edilen eksiklikler (sw v12) */
 .tt-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .tutanak{margin:0;padding-left:26px;line-height:1.55}
-.tutanak li{margin:0 0 9px;padding:2px 0 2px 8px;border-left:3px solid transparent}
+.tutanak li{margin:0 0 calc(9px*var(--aralik,1));padding:calc(2px*var(--aralik,1)) 0 calc(2px*var(--aralik,1)) 8px;border-left:3px solid transparent}
 .tutanak .tt-d{color:var(--muted);white-space:nowrap}
 .tutanak .tt-act{display:inline-block;margin-left:4px}
 .tutanak .tt-act .tbtn{padding:1px 8px;font-size:calc(12px*var(--yazi,1))}
 .tutanak li.tt-edit{border-left-color:var(--brand)}
 .tt-ta{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;resize:vertical}
 .tt-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-@media print{.tutanak li{border-left:0;padding-left:0;text-align:justify}}
+@media print{.tutanak li{border-left:0;padding-left:0;text-align:justify}.report .sign{margin-top:12pt}}
 
 /* Giriş şifresi ekranı (sw v13) */
 html.kilitli body>*:not(.kilit){display:none!important}
@@ -340,7 +340,7 @@ html.kilitli body>*:not(.kilit){display:none!important}
 .form .eh-grup label{margin-top:0}
 
 /* Rapor: fotoğraflar tablonun arasında ayrı blokta; yazdırırken fotoğraf bölünmez, sığmazsa alt sayfaya geçer */
-.rph-out{border:1px solid var(--line2,#d5dae2);border-top:0;border-bottom:0;padding:2px 8px 8px}
+.rph-out{border:1px solid var(--line2,#d5dae2);border-top:0;border-bottom:0;padding:calc(2px*var(--aralik,1)) 8px calc(8px*var(--aralik,1))}
 .rph-out.son{border-bottom:1px solid var(--line2,#d5dae2)}
 .rph-out .rphotos{margin-top:0}
 .all.devam{margin-top:0}
@@ -370,13 +370,16 @@ html.kilitli body>*:not(.kilit){display:none!important}
 .rfoto{margin:0}
 @media print{
   .rphotos{display:block!important}
-  .rfoto{display:block;break-inside:avoid;page-break-inside:avoid;text-align:center;margin:0 0 8px;padding-top:2px}
-  .rfoto img,.rphotos .rfoto img{display:inline-block;vertical-align:top;width:auto;max-width:100%;height:calc(110mm * var(--pdffoto,1) / var(--pdf,1));max-height:calc(250mm / var(--pdf,1));object-fit:contain;margin:0;break-inside:avoid;page-break-inside:avoid}
+  .rfoto{display:block;break-inside:avoid;page-break-inside:avoid;text-align:center;margin:0 0 calc(8px*var(--aralik,1));padding-top:calc(2px*var(--aralik,1))}
+  .rfoto img,.rphotos .rfoto img{display:inline-block;vertical-align:top;width:auto;max-width:100%;height:calc(110mm * var(--pdffoto,1));max-height:250mm;object-fit:contain;margin:0;break-inside:avoid;page-break-inside:avoid}
 }
 
 /* Görünüm ayarları (sw v28): boyut çubuğu ve tema renkleri. Değerler ayar.js'de html'e yazılır. */
 .top,main{zoom:var(--olcek,1)}
-@media print{.top{zoom:1}main{zoom:var(--pdf,1)}}   /* PDF boyutu ayrı ayardan (sw v29) */
+/* Baskıda zoom YOK: iOS'un eski sürümleri zoom'da yazıyı küçültmüyordu, iOS 27 küçültüyor (WebKit 293617) ve PDF yazıları okunmaz oluyordu.
+   PDF görünüm boyutu yalnız rapordaki boşlukları ölçekler (--aralik); yazı --pdfyazi'den, fotoğraf --pdffoto'dan gelir (sw v55).
+   Rapora yeni boşluk eklerken calc(Npx*var(--aralik,1)) yaz. */
+@media print{.top,main{zoom:1}.report{--aralik:var(--pdf,1)}}
 html[data-tema="lacivert"]{--bg:#eceff4;--ink:#18243a;--muted:#5d6a80;--line:#d3d9e3;--brand:#1e3a5f;--brand2:#16304f;--accent:#ff8a65}
 html[data-tema="antrasit"]{--bg:#eef0f2;--ink:#1f2328;--muted:#5f6770;--line:#d5d9de;--brand:#2d333b;--brand2:#22272e;--accent:#3cc1b4}
 html[data-tema="murdum"]{--bg:#f1edf1;--ink:#2a1e2c;--muted:#6e6072;--line:#ddd3de;--brand:#4a2c4f;--brand2:#3b2240;--accent:#e0b44c}
@@ -441,7 +444,7 @@ main:has(.git-btns){padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 .all td,.all th{overflow-wrap:anywhere;word-break:normal}
 .all td:first-child{width:auto;white-space:normal}
 .all td:nth-child(3){width:auto}
-@media print{.all col.c-no{width:6%}.all col.c-dr{width:10%}}
+@media print{.all col.c-no{width:calc(42pt*var(--yazi,1))}.all col.c-dr{width:calc(70pt*var(--yazi,1))}}   /* yazıyla birlikte büyür: "Uygun değil" sütuna sığsın */
 
 /* Madde başlıkları açıkken de kapalıyken de dolu tema renginde (sw v41): renkler --brand / --accent'ten gelir, bütün temalarda geçerli.
    Rozet: bütün soruları cevaplanan başlıkta dolu vurgu rengi, eksiği olanda yalnız çerçeve.

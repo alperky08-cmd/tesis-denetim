@@ -5,6 +5,7 @@
    alınmaz. Her şey telefonda, internetsiz çalışır; ek kütüphane gerekmez. */
 (() => {
   const GENISLIK = 9638;                    // A4, 2 cm kenar boşluğu (twip)
+  const HUCRE_PAY = 90;                     // hücrenin sağ ve sol iç boşluğu (twip)
   const EMU = 360000;                       // 1 cm
   const FOTO_PX = 1600;                     // Word'e konan fotoğrafın uzun kenarı (dosya büyümesin)
   const RENK = { saglar: '2E7D32', saglamaz: 'C62828', aranmaz: '64748B', diger: 'B45F06' };
@@ -89,20 +90,26 @@
     return bloklar(el, bicimle(el, b), c);
   }
   function oranlar(t, n) {
-    const o = t.classList.contains('all') ? [8, 74, 18] : t.classList.contains('kv') ? [34, 66] : t.classList.contains('sum') ? [64, 18, 18] : t.classList.contains('lsum') ? [44, 14, 14, 14, 14] : t.classList.contains('kapr') ? [38, 34, 28] : Array(n).fill(100 / n);
+    const o = t.classList.contains('all') ? [9, 74, 17] : t.classList.contains('kv') ? [34, 66] : t.classList.contains('sum') ? [64, 18, 18] : t.classList.contains('lsum') ? [44, 14, 14, 14, 14] : t.classList.contains('kapr') ? [38, 34, 28] : Array(n).fill(100 / n);
     return o.map(v => Math.round(GENISLIK * v / 100));
   }
+  /* iPhone'un dosya önizlemesi sütun genişliklerini uygulamıyor, sütunu içindeki yazı kadar daraltıyor; bu yüzden Durum
+     sütunu tablodan tabloya kayıyordu. Her tablonun ilk satırındaki hücrelere, sütun genişliğinde ve 1 punto yüksekliğinde
+     saydam bir resim konur: içerik sütunu doldurur, bütün tablolar hizalı kalır. Word'de görünmez. */
+  const SAYDAM = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=';
+  const cizim = (rel, id, ad, cx, cy) => `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${ad}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${ad}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rel}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  const genislet = (tw, c) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr>${cizim('rS1', 100000 + (c.bosluk.n = c.bosluk.n + 1), 'Sütun genişliği', (tw - 2 * HUCRE_PAY) * 635, 6350)}</w:p>`;
   async function tablo(t, c) {
     const rows = [...t.rows].filter(r => !r.classList.contains('noprint')); if (!rows.length) return '';
     const w = oranlar(t, rows[0].cells.length);
-    let h = `<w:tbl><w:tblPr><w:tblW w:w="${w.reduce((a, v) => a + v, 0)}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(k => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="B8C4C4"/>`).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="50" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:bottom w:w="50" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${w.map(v => `<w:gridCol w:w="${v}"/>`).join('')}</w:tblGrid>`;
+    let h = `<w:tbl><w:tblPr><w:tblW w:w="${w.reduce((a, v) => a + v, 0)}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(k => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="B8C4C4"/>`).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="50" w:type="dxa"/><w:left w:w="${HUCRE_PAY}" w:type="dxa"/><w:bottom w:w="50" w:type="dxa"/><w:right w:w="${HUCRE_PAY}" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${w.map(v => `<w:gridCol w:w="${v}"/>`).join('')}</w:tblGrid>`;
     for (const [ri, r] of rows.entries()) {
       const hepsiTh = [...r.cells].every(k => k.tagName === 'TH');
       h += `<w:tr><w:trPr><w:cantSplit/>${hepsiTh && !ri ? '<w:tblHeader/>' : ''}</w:trPr>`;
       for (const [i, k] of [...r.cells].entries()) {
         const bas = k.tagName === 'TH' || (t.classList.contains('kv') && !i) || (t.classList.contains('all') && !i);
         const ic = await bloklar(k, bicimle(k, { kalin: bas }), { ...c, hucre: true });
-        h += `<w:tc><w:tcPr><w:tcW w:w="${w[i]}" w:type="dxa"/>${k.tagName === 'TH' || (t.classList.contains('kv') && !i) ? '<w:shd w:val="clear" w:color="auto" w:fill="EEF2F2"/>' : ''}</w:tcPr>${ic.join('') || par('', { ara: 0 })}</w:tc>`;
+        h += `<w:tc><w:tcPr><w:tcW w:w="${w[i]}" w:type="dxa"/>${k.tagName === 'TH' || (t.classList.contains('kv') && !i) ? '<w:shd w:val="clear" w:color="auto" w:fill="EEF2F2"/>' : ''}</w:tcPr>${ic.join('') || par('', { ara: 0 })}${ri ? '' : genislet(w[i], c)}</w:tc>`;
       }
       h += '</w:tr>';
     }
@@ -122,7 +129,7 @@
     c.ilerleme?.(n);
     let hc = Math.min(24, 11 * c.fotoOran), wc = hc * oran; if (wc > 16.9) { wc = 16.9; hc = wc / oran; }
     const cx = Math.round(wc * EMU), cy = Math.round(hc * EMU);
-    return par(`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Fotoğraf ${n}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${n}" name="foto${n}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rF${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`, { orta: true, ara: 100 });
+    return par(cizim(`rF${n}`, n, `Fotoğraf ${n}`, cx, cy), { orta: true, ara: 100 });
   }
 
   const YAZI = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/>';
@@ -136,15 +143,16 @@
   // rapor: ekrandaki .report öğesi; fotoOran: 1 = en fazla 11 cm yükseklik
   async function olustur(rapor, { ad, fotoOran = 1, ilerleme } = {}) {
     const zip = new Zip(), foto = { n: 0 };
-    const parcalar = await bloklar(rapor, {}, { zip, foto, fotoOran, ilerleme });
+    const parcalar = await bloklar(rapor, {}, { zip, foto, fotoOran, ilerleme, bosluk: { n: 0 } });
     let govde = '', onceki = false;
     for (const p of parcalar) { const t = p.startsWith('<w:tbl>'); if (t && onceki) govde += par('', { ara: 0 }); govde += p; onceki = t; }   // yan yana iki tablo Word'de birleşmesin
     const renk = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim().replace('#', '').toUpperCase() || '0F4C5C';
     const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PR = 'http://schemas.openxmlformats.org/package/2006/relationships';
-    zip.ekle('[Content_Types].xml', `${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`);
+    zip.ekle('[Content_Types].xml', `${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`);
     zip.ekle('_rels/.rels', `${X}<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`);
-    zip.ekle('word/_rels/document.xml.rels', `${X}<Relationships xmlns="${PR}"><Relationship Id="rS" Type="${R}/styles" Target="styles.xml"/>${Array.from({ length: foto.n }, (_, i) => `<Relationship Id="rF${i + 1}" Type="${R}/image" Target="media/foto${i + 1}.jpg"/>`).join('')}</Relationships>`);
+    zip.ekle('word/_rels/document.xml.rels', `${X}<Relationships xmlns="${PR}"><Relationship Id="rS" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rS1" Type="${R}/image" Target="media/bosluk.png"/>${Array.from({ length: foto.n }, (_, i) => `<Relationship Id="rF${i + 1}" Type="${R}/image" Target="media/foto${i + 1}.jpg"/>`).join('')}</Relationships>`);
     zip.ekle('word/styles.xml', stiller(renk));
+    zip.ekle('word/media/bosluk.png', Uint8Array.from(atob(SAYDAM), k => k.charCodeAt(0)));
     zip.ekle('word/document.xml', `${X}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${R}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${govde}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`);
     return zip.bitir(ad, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   }

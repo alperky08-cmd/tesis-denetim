@@ -584,7 +584,7 @@ function viewAyarlar() {
     </div>
     <div class="card">
       <h3 class="ay-b">PDF rapor görünüm boyutu</h3>
-      <p class="small muted" style="margin:0 0 12px">Yalnız yazdırılan / PDF'e kaydedilen raporu etkiler: yazılar, tablolar ve boşluklar birlikte küçülür, rapor daha az sayfa tutar. Fotoğraflar her boyutta aynı büyüklükte basılır.</p>
+      <p class="small muted" style="margin:0 0 12px">Yalnız yazdırılan / PDF'e kaydedilen raporu etkiler: satırların, tabloların ve başlıkların arasındaki boşluklar küçülür, rapor daha az sayfa tutar. Yazının ve fotoğrafların boyutunu aşağıdaki iki çubuk ayarlar.</p>
       <div class="ay-olcek">
         <span class="small muted">Küçük</span>
         <input type="range" id="ayPdf" min="20" max="130" step="5" value="${a.pdfOlcek}" aria-label="PDF rapor boyutu">
@@ -1710,7 +1710,7 @@ function viewReport() {
   // İlave hususlar: denetçinin kendi soruları; tüm sekmelerdekiler tek başlık altında, soru gibi
   const ilvSekmeli = inspLists(cur).length > 1;
   const ilvTablo = () => fotoTablo('<tr><th>No</th><th>Husus</th><th>Durum</th></tr>',
-    ilv.map((x, k) => [`<tr><td>İ.${k + 1}</td><td><b>${esc(x.baslik?.trim() || 'Başlıksız')}</b>${ilvSekmeli ? `<div class="muted small">${esc(listShort(x.liste))} sekmesi</div>` : ''}${x.note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(x.note)}</div>` : ''}</td><td>${tag(x.status)}</td></tr>`, x.id]));
+    ilv.map((x, k) => [`<tr><td>İ.${k + 1}</td><td><b>${esc(x.baslik?.trim() || 'Başlıksız')}</b>${ilvSekmeli ? `<div class="muted small">${esc(listShort(x.liste))} sekmesi</div>` : ''}${x.note?.trim() ? `<div class="n muted small" style="margin-top:calc(4px*var(--aralik,1))"><b>Not:</b> ${esc(x.note)}</div>` : ''}</td><td>${tag(x.status)}</td></tr>`, x.id]));
 
   const listStats = l => { const c = { saglar: 0, saglamaz: 0, aranmaz: 0, diger: 0, bos: 0, total: 0 };
     for (const i of listSections(cur, l).flatMap(x => x.items)) { c.total++; const st = ans(i.id).status; st ? c[st]++ : c.bos++; } return c; };
@@ -1748,7 +1748,7 @@ function viewReport() {
       ${ORDER.map(k => `<tr><td>${tag(k)}</td><td>${s[k]}</td><td>${pct(s[k])}</td></tr>`).join('')}
       <tr><th>Toplam</th><th>${s.done}</th><th></th></tr>
     </table>
-    ${multi ? `<table class="lsum" style="margin-top:10px">
+    ${multi ? `<table class="lsum" style="margin-top:calc(10px*var(--aralik,1))">
       <tr><th>Ana başlık</th>${ORDER.map(k => `<th>${STATUS[k].label}</th>`).join('')}</tr>
       ${lists.map(l => { const c = listStats(l); return `<tr><td>${esc(listTitle(cur, l))}</td>${ORDER.map(k => `<td data-l="${STATUS[k].label}">${c[k]}</td>`).join('')}</tr>`; }).join('')}
     </table>` : ''}
@@ -1759,7 +1759,7 @@ function viewReport() {
     ${lists.map(l => (multi ? `<div class="lh">${esc(listTitle(cur, l))}</div>` : '') + listSections(cur, l).filter(sec => sec.items.some(deg)).map(sec => `
       ${multi && (isEH(l) || sec.ana) ? '' : `<h3>${esc(secTitle(sec))}</h3>`}
       ${fotoTablo(`<tr><th>No</th><th>${isEH(l) || isOZ(l) ? 'Husus' : 'Şart'}</th><th>Durum</th></tr>`,
-        sec.items.filter(deg).map(i => [`<tr><td>${esc(i.no)}</td><td>${i.ust ? `<span class="muted">${esc(i.ust)};</span> ` : ''}${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:4px"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>`, i.id]))}`).join('')).join('')}
+        sec.items.filter(deg).map(i => [`<tr><td>${esc(i.no)}</td><td>${i.ust ? `<span class="muted">${esc(i.ust)};</span> ` : ''}${esc(i.text)}${optsHTML(i)}${ans(i.id).note?.trim() ? `<div class="n muted small" style="margin-top:calc(4px*var(--aralik,1))"><b>Not:</b> ${esc(ans(i.id).note)}</div>` : ''}</td><td>${tag(ans(i.id).status)}</td></tr>`, i.id]))}`).join('')).join('')}
 
     ${ilv.length ? `<h2>5. İlave hususlar</h2>${ilvTablo()}` : ''}
 
