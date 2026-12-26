@@ -85,7 +85,9 @@
     if (el.tagName === 'H3') return [par(kos(duz(el), {}), { stil: 'Heading3' })];
     if (el.classList.contains('sub')) return (await bloklar(el, { renk: '5B7271' }, c)).map(p => p.replace('</w:pPr>', '<w:jc w:val="center"/></w:pPr>'));
     if (el.classList.contains('sign')) return [par('', { ara: 900 }), ...[...el.children].map(d => { const s = d.querySelector('span'), t = duz(d).replace(s ? s.textContent : '', '').trim(); return par(kos(t, { kalin: true }), { orta: true, ara: 40 }) + par(kos(s ? s.textContent : '', { renk: '5B7271' }), { orta: true }); })];
-    if (el.tagName === 'IMG') return [await resim(el, c)];
+    if (el.tagName === 'IMG') return [par(await resim(el, c), { orta: true, ara: 160 })];
+    // Yan yana fotoğraflar tek paragrafta, aralarında yaklaşık 3 mm boşluk (bölünmez boşluk: telefon önizlemesi tek boşluğa indirmesin)
+    if (el.classList.contains('rsatir')) { const r = []; for (const i of el.querySelectorAll('img')) r.push(await resim(i, c)); return [par(r.join(kos('\u00A0 \u00A0', { boy: 22 })), { orta: true, ara: 160 })]; }
     if (el.tagName === 'TABLE') return [await tablo(el, c)];
     return bloklar(el, bicimle(el, b), c);
   }
@@ -97,7 +99,8 @@
      sütunu tablodan tabloya kayıyordu. Her tablonun ilk satırındaki hücrelere, sütun genişliğinde ve 1 punto yüksekliğinde
      saydam bir resim konur: içerik sütunu doldurur, bütün tablolar hizalı kalır. Word'de görünmez. */
   const SAYDAM = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=';
-  const cizim = (rel, id, ad, cx, cy) => `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${ad}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${ad}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rel}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  // graphicFrameLocks / picLocks: Word'de köşeden çekince en boy oranı korunur
+  const cizim = (rel, id, ad, cx, cy) => `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${ad}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${ad}"/><pic:cNvPicPr><a:picLocks noChangeAspect="1" noChangeArrowheads="1"/></pic:cNvPicPr></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rel}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   const genislet = (tw, c) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr>${cizim('rS1', 100000 + (c.bosluk.n = c.bosluk.n + 1), 'Sütun genişliği', (tw - 2 * HUCRE_PAY) * 635, 6350)}</w:p>`;
   async function tablo(t, c) {
     const rows = [...t.rows].filter(r => !r.classList.contains('noprint')); if (!rows.length) return '';
@@ -117,19 +120,20 @@
   }
   async function resim(img, c) {
     const i = new Image(); i.src = img.src;
-    try { await i.decode(); } catch (e) { return par(kos('[Fotoğraf okunamadı]', { renk: RENK.saglamaz })); }
+    try { await i.decode(); } catch (e) { return kos('[Fotoğraf okunamadı]', { renk: RENK.saglamaz }); }
     const r = Math.min(1, FOTO_PX / Math.max(i.naturalWidth, i.naturalHeight));
     const cv = document.createElement('canvas'); cv.width = Math.round(i.naturalWidth * r); cv.height = Math.round(i.naturalHeight * r);
     const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, cv.width, cv.height);
     const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.82));
     const oran = cv.width / cv.height; cv.width = cv.height = 0;   // iPhone'da tuval belleği hemen boşalsın
-    if (!blob) return par(kos('[Fotoğraf okunamadı]', { renk: RENK.saglamaz }));
+    if (!blob) return kos('[Fotoğraf okunamadı]', { renk: RENK.saglamaz });
     const n = ++c.foto.n;
     c.zip.ekle(`word/media/foto${n}.jpg`, new Uint8Array(await blob.arrayBuffer()));
     c.ilerleme?.(n);
-    let hc = Math.min(24, 11 * c.fotoOran), wc = hc * oran; if (wc > 16.9) { wc = 16.9; hc = wc / oran; }
+    // %100: en fazla 8,3 x 11 cm, yani satırda 2, sayfada 4 fotoğraf
+    const wc = Math.min(16.9, 8.3 * c.fotoOran, Math.min(24, 11 * c.fotoOran) * oran), hc = wc / oran;
     const cx = Math.round(wc * EMU), cy = Math.round(hc * EMU);
-    return par(cizim(`rF${n}`, n, `Fotoğraf ${n}`, cx, cy), { orta: true, ara: 100 });
+    return cizim(`rF${n}`, n, `Fotoğraf ${n}`, cx, cy);
   }
 
   const YAZI = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/>';

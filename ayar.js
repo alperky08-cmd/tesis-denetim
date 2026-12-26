@@ -1,5 +1,5 @@
 // Görünüm ayarları (boyut ve tema). Sayfa çizilmeden önce head'de uygulanır, böylece renk/boyut sıçraması olmaz.
-// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdfOlcek: 20..130 (yüzde, yalnız çıktı; %100 = eski ölçeğin %25'i, PDF_TABAN), pdfYazi: 5..12 (rapor metninin puntosu, yalnız çıktı; varsayılan 11), pdfFoto: 20..300 (yüzde; 100 = ~11 cm), tema: 'petrol' | ..., ustPanel: 'kucul' (kaydırınca küçülür) | 'sabit',
+// localStorage 'tdAyar' = { olcek: 50..100 (yüzde), yazi: 6..17 (madde metninin puntosu; varsayılan 15), pdfOlcek: 20..130 (yüzde, yalnız çıktı; %100 = eski ölçeğin %25'i, PDF_TABAN), pdfYazi: 5..12 (rapor metninin puntosu, yalnız çıktı; varsayılan 8), pdfFoto: 20..300 (yüzde; 100 = ~11 cm, sayfaya 4 fotoğraf), raporDuzen: 2 (yeni rapor varsayılanları uygulandı), tema: 'petrol' | ..., ustPanel: 'kucul' (kaydırınca küçülür) | 'sabit',
 //   ozelTema: [{ id: 'o-…', ad, brand, accent, zemin }] (kullanıcının kendi temaları), gizliTema: [silinen hazır temaların anahtarları] }
 (function () {
   const ANAHTAR = 'tdAyar';
@@ -18,7 +18,7 @@
     ege:      { ad: 'Ege avlusu', grup: 'Claude’un seçtikleri', aciklama: 'Kireç beyazı duvar, kobalt kapı, begonvil', brand: '#234b8c', accent: '#f79abf', zemin: '#f7f4ec' },
     kutup:    { ad: 'Kutup ışıkları', grup: 'Claude’un seçtikleri', aciklama: 'Koyu tema: gece gökyüzü ve yeşil ışık', brand: '#38418a', accent: '#7eecc0', zemin: '#0f1424' }
   };
-  const VARSAYILAN = { olcek: 100, yazi: 15, pdfOlcek: 100, pdfYazi: 11, pdfFoto: 100, tema: 'petrol', ustPanel: 'kucul', ozelTema: [], gizliTema: [] };
+  const VARSAYILAN = { olcek: 100, yazi: 15, pdfOlcek: 100, pdfYazi: 8, pdfFoto: 100, tema: 'petrol', ustPanel: 'kucul', ozelTema: [], gizliTema: [], raporDuzen: 2 };
   const PDF_TABAN = 0.25;   // kullanıcı isteği (sw v32): eski PDF ölçeğinin %25'i yeni %100 (varsayılan)
   const PDF_YAZI_TABAN = 11;   // baskıda rapor metni 11pt
   const YAZI_TABAN = 15;   // style.css'te madde metni 15px; diğer yazılar aynı oranda değişir
@@ -70,7 +70,7 @@
     kok.style.setProperty('--olcek', olcek / 100);
     const yazi = Math.min(17, Math.max(6, Math.round(+a.yazi) || YAZI_TABAN));
     kok.style.setProperty('--yazi', yazi / YAZI_TABAN);
-    kok.style.setProperty('--pdfyazi', Math.min(12, Math.max(5, Math.round(+a.pdfYazi) || PDF_YAZI_TABAN)) / PDF_YAZI_TABAN);
+    kok.style.setProperty('--pdfyazi', Math.min(12, Math.max(5, Math.round(+a.pdfYazi) || VARSAYILAN.pdfYazi)) / PDF_YAZI_TABAN);
     kok.style.setProperty('--pdffoto', Math.min(300, Math.max(20, +a.pdfFoto || 100)) / 100);
     kok.style.setProperty('--pdf', PDF_TABAN * Math.min(130, Math.max(20, +a.pdfOlcek || 100)) / 100);
     const tema = temalar(a)[a.tema] ? a.tema : 'petrol';
@@ -81,6 +81,11 @@
   }
   // v36'da %25'e kadar inilebiliyordu; kayıtlı değer %50'nin altındaysa %50 olarak kaydedilir (çubuk ve etiket doğru görünsün)
   try { const k = JSON.parse(localStorage.getItem(ANAHTAR)); if (k && +k.olcek < 50) { k.olcek = 50; localStorage.setItem(ANAHTAR, JSON.stringify(k)); } } catch (e) {}
+  // sw v56: rapor varsayılanları değişti (sayfaya 4 fotoğraf); kayıtlı eski PDF ayarları bir kez yenileriyle değişir, diğer ayarlara dokunulmaz
+  try {
+    const k = JSON.parse(localStorage.getItem(ANAHTAR));
+    if (k && !k.raporDuzen) { for (const x of ['pdfOlcek', 'pdfYazi', 'pdfFoto']) k[x] = VARSAYILAN[x]; k.raporDuzen = 2; localStorage.setItem(ANAHTAR, JSON.stringify(k)); }
+  } catch (e) {}
   window.AYAR = {
     TEMALAR, VARSAYILAN, YAZI_TABAN, PDF_YAZI_TABAN,
     get: oku,

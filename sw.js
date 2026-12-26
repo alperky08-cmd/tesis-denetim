@@ -1,5 +1,5 @@
 // Çevrimdışı çalışma: uygulama dosyalarını önbelleğe alır.
-const CACHE = 'tesis-denetim-v55';
+const CACHE = 'tesis-denetim-v56';
 // Takip sayfasının PDF okuyucusu büyük (1,8 MB) ve değişmez: ayrı önbellekte durur, her sürümde yeniden inmez.
 const PDFJS = 'tesis-denetim-pdfjs-4.10.38';
 const PDFJS_FILES = ['pdfjs/pdf.min.mjs', 'pdfjs/pdf.worker.min.mjs'];

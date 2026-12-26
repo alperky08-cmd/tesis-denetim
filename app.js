@@ -595,7 +595,7 @@ function viewAyarlar() {
     </div>
     <div class="card">
       <h3 class="ay-b">PDF fotoğraf boyutu</h3>
-      <p class="small muted" style="margin:0 0 12px">Yalnız raporun çıktısındaki fotoğrafları büyütür ya da küçültür. %100'de bir fotoğraf en fazla yaklaşık 11 cm yüksekliğindedir.</p>
+      <p class="small muted" style="margin:0 0 12px">PDF ve Word raporundaki fotoğrafları büyütür ya da küçültür. %100'de fotoğraflar yan yana ikişer durur, bir sayfaya 4 dikey fotoğraf sığar. %100'ün üstünde fotoğraflar alt alta dizilir.</p>
       <div class="ay-olcek">
         <span class="small muted">Küçük</span>
         <input type="range" id="ayPdfFoto" min="20" max="300" step="10" value="${a.pdfFoto}" aria-label="PDF fotoğraf boyutu">
@@ -638,8 +638,8 @@ function ayarUstCiz() {
   box.innerHTML = [['kucul', 'Kaydırınca küçülsün', ' <span class="muted small">(varsayılan)</span>'], ['sabit', 'Hep açık kalsın', '']]
     .map(([k, l, e]) => `<button type="button" class="ay-tema${k === sec ? ' on' : ''}" data-ust-sec="${k}" aria-pressed="${k === sec}"><span>${l}${e}</span></button>`).join('');
 }
-const pdfYaziEtiket = v => `${v} punto${+v === AYAR.PDF_YAZI_TABAN ? ' (varsayılan)' : ''}`;
-const fotoEtiket = v => `%${v} (yaklaşık ${String(Math.round(v * 1.1) / 10).replace('.', ',')} cm)${+v === 100 ? ' (varsayılan)' : ''}`;
+const pdfYaziEtiket = v => `${v} punto${+v === AYAR.VARSAYILAN.pdfYazi ? ' (varsayılan)' : ''}`;
+const fotoEtiket = v => `%${v} (yaklaşık ${String(Math.round(v * 1.1) / 10).replace('.', ',')} cm)${+v === 100 ? ' – sayfaya 4 fotoğraf (varsayılan)' : ''}`;
 const pdfEtiket = v => `%${v}${+v === 100 ? ' (varsayılan)' : ''}`;
 const yaziEtiket = v => `${v} punto${+v === AYAR.YAZI_TABAN ? ' (varsayılan)' : ''}`;
 
@@ -1690,7 +1690,11 @@ function viewReport() {
     });
     return acik ? h + '</table>' : h;
   };
-  const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${curPhotos[id].map(p => `<div class="rfoto"><img src="${raporUrl.get(p.id) || p.kucuk}"${p.en ? ` width="${p.en}" height="${p.boy}"` : ''} data-pid="${p.id}" alt="Madde fotoğrafı"></div>`).join('')}</div>` : '';
+  // Çıktıda fotoğraflar yan yana satırlar hâlinde (%100'de satırda 2, sayfada 4); satırdaki sayı "PDF fotoğraf boyutu"ndan çıkar
+  // (mm: iPhone'un bastığı en dar alan 169, aradaki boşluk 3, %100'de bir fotoğraf 83). Ekranda alt alta durur.
+  const sirada = Math.max(1, Math.floor(172 / (83 * Math.min(300, Math.max(20, +AYAR.get().pdfFoto || 100)) / 100 + 3) + 1e-6));
+  const fotoSatir = h => Array.from({ length: Math.ceil(h.length / sirada) }, (_, k) => `<div class="rsatir">${h.slice(k * sirada, (k + 1) * sirada).join('')}</div>`).join('');
+  const photosHTML = id => (curPhotos[id] || []).length ? `<div class="rphotos">${fotoSatir(curPhotos[id].map(p => `<div class="rfoto"><img src="${raporUrl.get(p.id) || p.kucuk}"${p.en ? ` width="${p.en}" height="${p.boy}"` : ''} data-pid="${p.id}"${p.en ? ` style="--oran:${(p.en / p.boy).toFixed(4)}"` : ''} alt="Madde fotoğrafı"></div>`))}</div>` : '';
   const kalemRap = i => { const k = ans(i.id).kalem || {}; return `<ul class="ropts rkalem">${i.kalemler.map((n, x) => `<li class="${k[x] || 'bos'}">${k[x] === 'var' ? '✓ Var' : k[x] === 'yok' ? '✗ Yok' : '○ İşaretlenmedi'} – ${esc(n)}</li>`).join('')}</ul>`; };
   const optsHTML = i => i.kalemler ? kalemRap(i) : i.secenekler ? `<ul class="ropts">${i.secenekler.map((o, k) => `<li class="${ans(i.id).secim?.includes(k) ? 'on' : ''}">${ans(i.id).secim?.includes(k) ? '☑' : '☐'} ${k + 1}) ${esc(o)}</li>`).join('')}</ul>` : '';
   // Değerlendirilmemiş maddeler raporda yer almaz; sayımlar ve oranlar yalnız değerlendirilenler üzerinden
@@ -1805,6 +1809,7 @@ function raporFotoYukle() {
         if (raporIs !== is) return false;
         const u = URL.createObjectURL(blob); raporUrl.set(id, u);
         await new Promise(r => { img.onload = img.onerror = r; img.src = u; });
+        if (img.naturalWidth) img.style.setProperty('--oran', (img.naturalWidth / img.naturalHeight).toFixed(4));
       } catch (e) { is.hata = (is.hata || 0) + 1; console.warn('rapor fotoğrafı', id, e); }
       if (raporIs !== is) return false;
       is.k++;
