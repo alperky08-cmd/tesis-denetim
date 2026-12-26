@@ -142,7 +142,7 @@ const DB = (() => {
 
 /* ---------- Fotoğrafların küçük kopyaları ----------
    Bir fotoğraf açılınca bellekte ~20 MB tutar; hepsi birden açılınca çok fotoğraflı denetimde iPhone sayfayı kapatıyordu.
-   Bu yüzden listede küçük kopya, raporda 1600 px kopya kullanılır; asıl fotoğraf yalnız gerektiğinde tek tek okunur.
+   Bu yüzden listede küçük kopya kullanılır; raporda yeni (en çok 2048 px, 600 KB) fotoğraf olduğu gibi, eski büyük fotoğrafın 1600 px kopyası durur; asıl fotoğraf yalnız gerektiğinde tek tek okunur.
    Kopyalar ayrı bir veritabanındadır: asıl kayıtlara dokunulmaz, silinirse kendiliğinden yeniden üretilir.
    kucuk: { id, inspId, hafif } (hafif = resimsiz fotoğraf kaydı + küçük resim), rapor: { id, blob }. */
 const KUCUK = (() => {
@@ -1276,20 +1276,35 @@ function rerenderItem(id) {
 }
 
 /* ---------- Fotoğraf ----------
-   Fotoğraflar en uzun kenarı 2560 px, en fazla yaklaşık 1 MB JPEG olarak saklanır.
+   Fotoğraflar en uzun kenarı 2048 px, en fazla yaklaşık 600 KB JPEG olarak saklanır (kullanıcı isteği: 400-600 KB; sw v57).
+   Ayrıntısı az fotoğraf daha küçük kalır, şişirilmez. Word'e ve rapora aynı JPEG yeniden sıkıştırılmadan gider.
+   v57'den önce çekilenler 2560 px / 1,1 MB'a kadardır; telefonda küçültülmez, yalnız Word'e giderken küçülür.
    Sağ alt köşeye tarih-saat ve madde no damgası (p.stamp) ile isteğe bağlı bilgi metni (p.bilgi) yazılır.
    Damganın altında kalan şerit damgasız hâliyle p.alt'ta (p.altY satırından başlar) tutulur; böylece
    bilgi metni istenildiği kadar değiştirilebilir. Eski fotoğraflarda (p.stamp yok) damga zaten resmin
    içindedir; bilgi metni eski damganın üstüne yazılır. */
-const FOTO_MAX = 2560, FOTO_HEDEF = 1.1 * 1024 * 1024, BILGI_SATIR = 4;
+const FOTO_MAX = 2048, FOTO_HEDEF = 590 * 1024, BILGI_SATIR = 4;
 const fotoOlcu = w => { const fs = Math.max(14, Math.round(w / 45)); return { fs, lh: Math.round(fs * 1.35), pad: fs * 0.6 }; };
 const seritY = (w, h) => { const { fs, lh } = fotoOlcu(w); return Math.max(0, h - Math.ceil(fs * 3 + BILGI_SATIR * lh)); };
 const veriBoyut = d => Math.round((d.length - d.indexOf(',') - 1) * 0.75);
-// Hedef boyutu aşarsa kaliteyi düşürerek yeniden kaydeder (ayrıntısı az fotoğraflar zaten küçük kalır)
-function jpegKaydet(c) {
-  let d;
-  for (const q of [0.86, 0.78, 0.7, 0.6]) { d = c.toDataURL('image/jpeg', q); if (veriBoyut(d) <= FOTO_HEDEF) break; }
-  return d;
+// Sınırı aşmayan en yüksek kaliteyi arar (en çok 4 deneme)
+const KALITE = [0.42, 0.48, 0.54, 0.6, 0.65, 0.7, 0.74, 0.78, 0.82, 0.86, 0.9];
+function jpegKaydet(c, sinir = FOTO_HEDEF) {
+  let a = 0, b = KALITE.length - 1, iyi = null;
+  while (a <= b) {
+    const o = (a + b + 1) >> 1, d = c.toDataURL('image/jpeg', KALITE[o]);
+    if (veriBoyut(d) <= sinir) { iyi = d; a = o + 1; } else b = o - 1;
+  }
+  return iyi || c.toDataURL('image/jpeg', KALITE[0]);
+}
+const veriBayt = d => { const v = atob(d.slice(d.indexOf(',') + 1)), u = new Uint8Array(v.length); for (let i = 0; i < v.length; i++) u[i] = v.charCodeAt(i); return u; };
+// Word'e (ve toplu PDF'e) girecek son JPEG, Blob: saklanan fotoğraf sınırın altındaysa aynen, eski büyük fotoğrafsa küçültülmüş hâli (kayda dokunulmaz)
+async function raporFoto(id) {
+  const p = await DB.get('photos', id); if (!p) throw new Error('kayıt yok');
+  if (veriBoyut(p.data) <= FOTO_HEDEF) return new Blob([veriBayt(p.data)], { type: 'image/jpeg' });
+  const { c } = await kucult(p.data, (w, h) => FOTO_MAX / Math.max(w, h)), d = jpegKaydet(c);
+  c.width = c.height = 0;
+  return new Blob([veriBayt(d)], { type: 'image/jpeg' });
 }
 function satirlaraBol(g, text, maxW, maxN) {
   const out = [];
@@ -1331,7 +1346,7 @@ function seritAl(c) {
   const y = seritY(c.width, c.height), s = document.createElement('canvas');
   s.width = c.width; s.height = c.height - y;
   s.getContext('2d').drawImage(c, 0, y, c.width, s.height, 0, 0, c.width, s.height);
-  return { alt: s.toDataURL('image/jpeg', 0.92), altY: y };
+  return { alt: s.toDataURL('image/jpeg', 0.85), altY: y };
 }
 const resimYukle = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('resim açılamadı')); i.src = src; });
 
@@ -1373,7 +1388,7 @@ async function fotoYaziYaz(p, bilgi, stamp = p.stamp, ek = {}) {
   const cizim = ek.cizim || p.cizim || [];
   cizimCiz(g, c.width, c.height, cizim);
   damgaCiz(g, c.width, c.height, stamp || '', bilgi);
-  const yeni = { ...p, ...ek, data: jpegKaydet(c), alt, altY, bilgi: bilgi || undefined, ...(typeof stamp === 'string' ? { stamp } : {}) };
+  const yeni = { ...p, ...ek, data: jpegKaydet(c, Math.max(FOTO_HEDEF, veriBoyut(p.ham || p.data))), alt, altY, bilgi: bilgi || undefined, ...(typeof stamp === 'string' ? { stamp } : {}) };
   if (yeni.stampElle === false) delete yeni.stampElle;
   if (cizim.length) yeni.ham = p.ham || p.data; else { delete yeni.ham; delete yeni.cizim; }
   await DB.put('photos', yeni);
@@ -1783,8 +1798,8 @@ function viewReport() {
   raporFotoYukle();
 }
 
-/* Rapor fotoğrafları: sayfa önce küçük kopyalarla açılır, 1600 px kopyalar arkadan tek tek gelir.
-   Yazdırma ve Word, hepsi gelene kadar bekler. Rapordan çıkınca bellek boşaltılır. */
+/* Rapor fotoğrafları: sayfa önce küçük kopyalarla açılır, büyükleri arkadan tek tek gelir.
+   Yazdırma, hepsi gelene kadar bekler (Word fotoğrafı kayıttan kendi okur, beklemez). Rapordan çıkınca bellek boşaltılır. */
 const raporUrl = new Map();   // fotoğraf id -> blob adresi
 let raporIs = null;           // { no, bitti, sonuc: Promise<tamamlandı mı> }
 function raporFotoBirak() { raporIs = null; for (const u of raporUrl.values()) URL.revokeObjectURL(u); raporUrl.clear(); }
@@ -1801,10 +1816,14 @@ function raporFotoYukle() {
         if (!blob) {
           const p = await DB.get('photos', id); if (raporIs !== is) return false;
           if (!p) throw new Error('kayıt yok');
-          const { c } = await kucult(p.data, (w, h) => RAPOR_PX / Math.max(w, h));
-          blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)); c.width = c.height = 0;
-          if (!blob) throw new Error('kopya yapılamadı');
-          await KUCUK.yaz('rapor', { id, blob });
+          const u8 = veriBoyut(p.data) <= FOTO_HEDEF ? veriBayt(p.data) : null, o = u8 && WORD.jpegOlcu(u8);
+          if (o && Math.max(o.w, o.h) <= FOTO_MAX) blob = new Blob([u8], { type: 'image/jpeg' });   // yeni fotoğraf: kopyasız, olduğu gibi
+          else {
+            const { c } = await kucult(p.data, (w, h) => RAPOR_PX / Math.max(w, h));
+            blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)); c.width = c.height = 0;
+            if (!blob) throw new Error('kopya yapılamadı');
+            await KUCUK.yaz('rapor', { id, blob });
+          }
         }
         if (raporIs !== is) return false;
         const u = URL.createObjectURL(blob); raporUrl.set(id, u);
@@ -1843,10 +1862,9 @@ async function raporWord() {
   wordSuruyor = true;
   try {
     await saveNow(); tutanakYenile();
-    if (!(await raporBekle())) return;
     const n = $$('.report .rfoto img').length;
     toast('Word dosyası hazırlanıyor…', 60000);
-    const file = await WORD.olustur($('.report'), { ad: document.title + '.docx', fotoOran: Math.min(300, Math.max(20, +AYAR.get().pdfFoto || 100)) / 100, ilerleme: k => { $('#toast').textContent = `Word dosyası hazırlanıyor… ${k} / ${n} fotoğraf`; } });
+    const file = await WORD.olustur($('.report'), { ad: document.title + '.docx', fotoAl: raporFoto, fotoOran: Math.min(300, Math.max(20, +AYAR.get().pdfFoto || 100)) / 100, ilerleme: k => { $('#toast').textContent = `Word dosyası hazırlanıyor… ${k} / ${n} fotoğraf`; } });
     $('#toast').hidden = true;
     if (await tekDosyaVer(file, 'Word dosyası hazır') === 'indirildi') toast('Word dosyası indirildi.');
   } catch (e) { $('#toast').hidden = true; alert('Word dosyası hazırlanamadı: ' + (e?.message || 'bilinmeyen hata')); }
